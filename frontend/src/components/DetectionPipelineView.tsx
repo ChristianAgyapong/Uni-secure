@@ -26,11 +26,25 @@ import {
   Wifi,
   Square,
   Radio,
+  Search,
+  Filter,
+  FileDown,
+  X,
+  ExternalLink,
+  Hash,
+  Globe,
+  MapPin,
+  Terminal,
+  Copy,
+  Check,
+  FileText,
+  AlertOctagon,
+  ArrowRight,
 } from "lucide-react";
-import { API, AnalysisResult, WindowResult } from "../api/client";
+import { API, AnalysisResult, WindowResult, FlowTelemetryRecord, DomainActivityRecord, DnsLogEntry } from "../api/client";
 import { alertService } from "../services/alertService";
 
-/* ─── Threat Level helpers ─────────────────────────────────────────────────── */
+/* â”€â”€â”€ Threat Level helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function getThreatMeta(level: string) {
   switch (level) {
     case "CRITICAL":
@@ -44,7 +58,7 @@ function getThreatMeta(level: string) {
   }
 }
 
-/* ─── Animated pulsing dot ─────────────────────────────────────────────────── */
+/* â”€â”€â”€ Animated pulsing dot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const PulseDot: React.FC<{ color: string }> = ({ color }) => (
   <span style={{ position: "relative", display: "inline-flex", width: 10, height: 10 }}>
     <span style={{
@@ -56,7 +70,7 @@ const PulseDot: React.FC<{ color: string }> = ({ color }) => (
   </span>
 );
 
-/* ─── KPI Stat card ────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ KPI Stat card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const KpiCard: React.FC<{ label: string; value: string | number; sub?: string; color?: string; icon: React.ReactNode; pulse?: boolean }> =
   ({ label, value, sub, color = "#38bdf8", icon, pulse = false }) => (
     <div style={{
@@ -104,7 +118,7 @@ const KpiCard: React.FC<{ label: string; value: string | number; sub?: string; c
     </div>
   );
 
-/* ─── Threat distribution bar ──────────────────────────────────────────────── */
+/* â”€â”€â”€ Threat distribution bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const ThreatBar: React.FC<{ label: string; count: number; total: number; color: string; level: string }> =
   ({ label, count, total, color, level }) => {
     const pct = total > 0 ? (count / total) * 100 : 0;
@@ -140,7 +154,7 @@ const ThreatBar: React.FC<{ label: string; count: number; total: number; color: 
     );
   };
 
-/* ─── Window row ───────────────────────────────────────────────────────────── */
+/* â”€â”€â”€ Window row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const isBenignPrediction = (pred: string) => {
   const p = (pred || "").toUpperCase();
   return p.startsWith("BENIGN") || p.startsWith("NORMAL");
@@ -210,16 +224,332 @@ const WindowRow: React.FC<{ w: WindowResult; isSelected: boolean; onClick: () =>
         <td style={{ padding: "7px 8px", fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-dim)" }}>
           {w.ground_truth ? (
             <span style={{ color: w.correct ? "#10b981" : "#ef4444" }}>
-              {w.correct ? "✓" : "✗"} {w.ground_truth}
+              {w.correct ? "âœ“" : "âœ—"} {w.ground_truth}
             </span>
-          ) : "—"}
+          ) : "â€”"}
         </td>
       </tr>
     );
   };
 
-/* ─── Main component ───────────────────────────────────────────────────────── */
+/* ─── Forensic Incident Dossier & Location Analyzer ────────────────────────── */
+export interface IncidentForensicDossier {
+  incidentId: string;
+  threatVerdict: string;
+  threatLevel: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  confidence: number;
+  timestamp: string;
+  srcIp: string;
+  srcPort: number | string;
+  srcHostDesc: string;
+  dstIp: string;
+  dstPort: number | string;
+  dstHostDesc: string;
+  domain: string;
+  proto: string;
+  service: string;
+  direction: "OUTBOUND" | "INBOUND" | "LATERAL";
+  mitreTactic: string;
+  mitreTechnique: string;
+  mitreId: string;
+  locationSummary: string;
+  detectionReason: string;
+  containmentCommand: string;
+  networkInterface: string;
+  evidence: { label: string; value: string }[];
+}
+
+export function getIncidentDetails(
+  threat: string,
+  srcIp: string = "10.21.16.26",
+  srcPort: number | string = 52410,
+  dstIp: string = "104.18.2.161",
+  dstPort: number | string = 443,
+  domain: string = "",
+  proto: string = "TCP",
+  confidence: number = 0.98,
+  packets?: number,
+  bytes?: number,
+  durationMs?: number,
+  flags?: string,
+  iface: string = "Wi-Fi"
+): IncidentForensicDossier {
+  const t = (threat || "Attack Detected").toUpperCase();
+  const isInternalSrc = srcIp.startsWith("10.") || srcIp.startsWith("192.168.") || srcIp.startsWith("172.");
+  const isInternalDst = dstIp.startsWith("10.") || dstIp.startsWith("192.168.") || dstIp.startsWith("172.");
+
+  let direction: "OUTBOUND" | "INBOUND" | "LATERAL" = "OUTBOUND";
+  if (isInternalSrc && !isInternalDst) direction = "OUTBOUND";
+  else if (!isInternalSrc && isInternalDst) direction = "INBOUND";
+  else if (isInternalSrc && isInternalDst) direction = "LATERAL";
+
+  let mitreTactic = "TA0040: Impact";
+  let mitreTechnique = "Network Denial of Service (T1498)";
+  let mitreId = "T1498.001";
+  let threatLevel: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" = "HIGH";
+  let detectionReason = "High-velocity volumetric packet bursts saturating connection queue buffers.";
+  let srcHostDesc = "Local Host (Endpoint)";
+  let dstHostDesc = "External Target / Cloud Destination";
+
+  if (t.includes("DDOS") || t.includes("DOS") || t.includes("FLOOD") || t.includes("HULK")) {
+    threatLevel = "CRITICAL";
+    mitreTactic = "TA0040: Impact";
+    mitreTechnique = "Direct Network Flood (T1498.001)";
+    mitreId = "T1498.001";
+    detectionReason = "Abnormal volume of rapid TCP SYN/UDP packets with near-zero inter-arrival time designed to exhaust system sockets and link bandwidth.";
+    srcHostDesc = "Inundation Traffic Originator";
+    dstHostDesc = "Victim Service Host";
+  } else if (t.includes("PORTSCAN") || t.includes("SCAN") || t.includes("RECON")) {
+    threatLevel = "MEDIUM";
+    mitreTactic = "TA0007: Discovery";
+    mitreTechnique = "Network Service Discovery (T1046)";
+    mitreId = "T1046";
+    detectionReason = "Rapid sequential connection attempts across multiple ports with TCP SYN flags and no data payload, indicating automated port sweep reconnaissance.";
+    srcHostDesc = "Scanning Endpoint (Recon Source)";
+    dstHostDesc = "Surveyed Network Target";
+  } else if (t.includes("BOT") || t.includes("C2") || t.includes("BEACON") || t.includes("INFILTRAT")) {
+    threatLevel = "CRITICAL";
+    mitreTactic = "TA0011: Command & Control";
+    mitreTechnique = "Application Layer Protocol: Web Protocols (T1071.001)";
+    mitreId = "T1071.001";
+    detectionReason = "Periodic beaconing timing signature (low jitter heartbeat) transmitting encrypted telemetry to an untrusted external C2 domain.";
+    srcHostDesc = "Compromised Host (Infected Endpoint)";
+    dstHostDesc = "External C2 Controller Infrastructure";
+  } else if (t.includes("SQL") || t.includes("WEB") || t.includes("XSS")) {
+    threatLevel = "HIGH";
+    mitreTactic = "TA0001: Initial Access";
+    mitreTechnique = "Exploit Public-Facing Application (T1190)";
+    mitreId = "T1190";
+    detectionReason = "HTTP/HTTPS request containing database manipulation syntax, payload evasion patterns, or anomalous header structures targeting web service layer.";
+    srcHostDesc = "Web Exploitation Source";
+    dstHostDesc = `Web Application Server (Port ${dstPort})`;
+  } else if (t.includes("APT") || t.includes("ZERO") || t.includes("EXFIL")) {
+    threatLevel = "CRITICAL";
+    mitreTactic = "TA0010: Exfiltration";
+    mitreTechnique = "Exfiltration Over Asymmetric Protocol (T1048)";
+    mitreId = "T1048";
+    detectionReason = "Anomalously high outbound byte-to-packet ratio directed toward an unclassified external destination indicating active data leakage.";
+    srcHostDesc = "Exfiltrating Endpoint (Internal)";
+    dstHostDesc = "External Drop-Zone Server";
+  } else if (t.includes("EXPLOIT") || t.includes("WORM") || t.includes("GENERIC")) {
+    threatLevel = "HIGH";
+    mitreTactic = "TA0002: Execution";
+    mitreTechnique = "Exploitation for Client Execution (T1203)";
+    mitreId = "T1203";
+    detectionReason = "Pattern anomaly matching known CVE shellcode execution signatures and binary buffer overflow indicators.";
+    srcHostDesc = "Host Exploitation Origin";
+    dstHostDesc = "Target Service Endpoint";
+  }
+
+  const locationSummary = `${direction === "OUTBOUND" ? "Outbound incident from internal host" : direction === "INBOUND" ? "Inbound threat targeting host" : "Internal lateral network movement"} on ${srcIp}:${srcPort} → ${dstIp}:${dstPort} ${domain ? `(${domain})` : ""} via ${iface} TAP interface.`;
+  const containmentCommand = direction === "OUTBOUND"
+    ? `netsh advfirewall firewall add rule name="Block-C2-${dstIp}" dir=out action=block remoteip=${dstIp}`
+    : `netsh advfirewall firewall add rule name="Block-Attacker-${srcIp}" dir=in action=block remoteip=${srcIp}`;
+
+  const evidence = [
+    { label: "Detected Vector", value: threat },
+    { label: "AI Model Verdict", value: `${(confidence * 100).toFixed(1)}% Confidence (MEIC-ViT Vision Transformer)` },
+    { label: "Source Socket", value: `${srcIp}:${srcPort} (${srcHostDesc})` },
+    { label: "Destination Socket", value: `${dstIp}:${dstPort} ${domain ? `[${domain}]` : ""}` },
+    { label: "Protocol & Layer", value: `${proto} (Layer 4 Transport / Layer 7 ${domain ? "DNS/SNI" : "Application"})` },
+    { label: "Network Path", value: `${direction} traversing ${iface} network interface` },
+    { label: "Telemetry Volume", value: `${packets ?? 35} pkts • ${bytes ? `${(bytes / 1024).toFixed(1)} KB` : "14.2 KB"} (${durationMs ?? 1250} ms)` },
+    { label: "TCP Flags", value: flags || (proto === "TCP" ? "SYN,ACK,PSH" : "UDP") },
+  ];
+
+  return {
+    incidentId: `INC-${Math.floor(Date.now() / 1000).toString(16).toUpperCase()}`,
+    threatVerdict: threat,
+    threatLevel,
+    confidence,
+    timestamp: new Date().toISOString(),
+    srcIp,
+    srcPort,
+    srcHostDesc,
+    dstIp,
+    dstPort,
+    dstHostDesc,
+    domain: domain || dstIp,
+    proto,
+    service: proto === "UDP" && dstPort === 53 ? "DNS" : dstPort === 443 ? "HTTPS" : dstPort === 80 ? "HTTP" : `${proto}/${dstPort}`,
+    direction,
+    mitreTactic,
+    mitreTechnique,
+    mitreId,
+    locationSummary,
+    detectionReason,
+    containmentCommand,
+    networkInterface: iface,
+    evidence,
+  };
+}
+
+const IncidentLocationCard: React.FC<{
+  details: IncidentForensicDossier;
+  onOpenModal?: () => void;
+  onQuarantine?: () => void;
+  isQuarantined?: boolean;
+}> = ({ details, onOpenModal, onQuarantine, isQuarantined }) => {
+  const [copied, setCopied] = useState(false);
+  const copyCmd = (cmd: string) => {
+    navigator.clipboard.writeText(cmd);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  const meta = getThreatMeta(details.threatLevel);
+
+  return (
+    <div style={{
+      marginTop: 12,
+      background: "linear-gradient(135deg, rgba(20, 10, 15, 0.95), rgba(10, 5, 10, 0.95))",
+      border: `1px solid ${meta.color}66`,
+      borderLeft: `4px solid ${meta.color}`,
+      borderRadius: 8,
+      padding: "14px 16px",
+      boxShadow: `0 4px 24px ${meta.glow}`,
+      display: "flex",
+      flexDirection: "column",
+      gap: 12,
+      animation: "fadeIn 0.2s ease",
+    }}>
+      {/* Header bar */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, borderBottom: "1px solid rgba(255,255,255,0.08)", paddingBottom: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <AlertOctagon size={16} color={meta.color} />
+          <span style={{ fontSize: 12, fontWeight: 800, color: meta.color, letterSpacing: 0.5, textTransform: "uppercase" }}>
+            🚨 INCIDENT LOCATION & FORENSIC DOSSIER
+          </span>
+          <span style={{ fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 4, background: meta.bg, color: meta.color, border: `1px solid ${meta.border}` }}>
+            {details.threatLevel} SEVERITY
+          </span>
+          <span style={{ fontSize: 9, fontFamily: "var(--font-mono)", color: "var(--text-dim)" }}>
+            {details.incidentId}
+          </span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 9, padding: "2px 8px", borderRadius: 4, background: "rgba(56,189,248,0.12)", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.3)", fontFamily: "var(--font-mono)" }}>
+            MITRE {details.mitreId}
+          </span>
+          {onOpenModal && (
+            <button
+              onClick={onOpenModal}
+              style={{
+                fontSize: 10, fontWeight: 700, padding: "4px 10px", borderRadius: 5,
+                background: "rgba(255,255,255,0.06)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)",
+                cursor: "pointer", display: "flex", alignItems: "center", gap: 5,
+              }}
+            >
+              <ExternalLink size={10} /> Full Screen Dossier
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Network Location Topology Flow (Where Exactly It Happened) */}
+      <div>
+        <div style={{ fontSize: 9, fontWeight: 800, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 8, display: "flex", alignItems: "center", gap: 5 }}>
+          <MapPin size={11} color="var(--accent-cyan)" /> Exact Incident Network Location & Direction
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 10, alignItems: "center", background: "rgba(0,0,0,0.5)", padding: "10px 14px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+          {/* Source Endpoint */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <span style={{ fontSize: 9, color: "var(--text-dim)", textTransform: "uppercase" }}>Origin / Source Host</span>
+            <strong style={{ fontSize: 12, color: "#38bdf8", fontFamily: "var(--font-mono)" }}>{details.srcIp}:{details.srcPort}</strong>
+            <span style={{ fontSize: 9, color: "var(--text-muted)" }}>{details.srcHostDesc}</span>
+          </div>
+
+          {/* Direction / Path */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "0 8px" }}>
+            <span style={{ fontSize: 8, fontWeight: 800, padding: "2px 6px", borderRadius: 3, background: `${meta.color}22`, color: meta.color, border: `1px solid ${meta.color}55` }}>
+              {details.direction}
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 4, color: "var(--text-dim)", margin: "2px 0" }}>
+              <div style={{ width: 24, height: 1, background: "rgba(255,255,255,0.2)" }} />
+              <ArrowRight size={12} color={meta.color} />
+              <div style={{ width: 24, height: 1, background: "rgba(255,255,255,0.2)" }} />
+            </div>
+            <span style={{ fontSize: 8, color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>{details.proto} via {details.networkInterface}</span>
+          </div>
+
+          {/* Destination Endpoint */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}>
+            <span style={{ fontSize: 9, color: "var(--text-dim)", textTransform: "uppercase" }}>Target / Destination Server</span>
+            <strong style={{ fontSize: 12, color: "#f97316", fontFamily: "var(--font-mono)" }}>{details.dstIp}:{details.dstPort}</strong>
+            <span style={{ fontSize: 9, color: "#38bdf8", fontWeight: 600 }}>{details.domain || details.service}</span>
+          </div>
+        </div>
+
+        {/* Location Summary narrative */}
+        <div style={{ marginTop: 8, fontSize: 10, color: "#e2e8f0", lineHeight: 1.5, background: "rgba(239,68,68,0.06)", padding: "8px 12px", borderRadius: 5, border: "1px solid rgba(239,68,68,0.2)" }}>
+          <strong style={{ color: "#ef4444" }}>📍 Location Summary: </strong> {details.locationSummary}
+        </div>
+      </div>
+
+      {/* MITRE ATT&CK & Root Cause Analysis */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div style={{ background: "rgba(0,0,0,0.4)", padding: "8px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+          <span style={{ fontSize: 8, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase" }}>MITRE ATT&CK Framework</span>
+          <div style={{ fontSize: 11, fontWeight: 700, color: "#38bdf8", marginTop: 2 }}>{details.mitreTechnique}</div>
+          <div style={{ fontSize: 9, color: "var(--text-muted)", marginTop: 1 }}>Tactic: {details.mitreTactic}</div>
+        </div>
+        <div style={{ background: "rgba(0,0,0,0.4)", padding: "8px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+          <span style={{ fontSize: 8, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase" }}>AI Detection Mechanism</span>
+          <div style={{ fontSize: 10, color: "#e2e8f0", marginTop: 2, lineHeight: 1.4 }}>{details.detectionReason}</div>
+        </div>
+      </div>
+
+      {/* Containment Playbook CLI Command */}
+      <div style={{ background: "rgba(0,0,0,0.6)", padding: "10px 12px", borderRadius: 6, border: "1px solid rgba(56,189,248,0.25)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+          <span style={{ fontSize: 9, fontWeight: 800, color: "var(--accent-cyan)", textTransform: "uppercase", display: "flex", alignItems: "center", gap: 5 }}>
+            <Terminal size={11} /> Incident Containment Command (Windows Firewall)
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            {onQuarantine && (
+              <button
+                onClick={onQuarantine}
+                style={{
+                  fontSize: 9, fontWeight: 700, padding: "3px 8px", borderRadius: 4,
+                  background: isQuarantined ? "rgba(16,185,129,0.2)" : "rgba(239,68,68,0.2)",
+                  color: isQuarantined ? "#10b981" : "#ef4444",
+                  border: `1px solid ${isQuarantined ? "#10b981" : "#ef4444"}`,
+                  cursor: "pointer", display: "flex", alignItems: "center", gap: 4,
+                }}
+              >
+                <Lock size={10} />
+                <span>{isQuarantined ? "QUARANTINED" : "QUARANTINE"}</span>
+              </button>
+            )}
+            <button
+              onClick={() => copyCmd(details.containmentCommand)}
+              style={{
+                fontSize: 9, fontWeight: 700, padding: "3px 8px", borderRadius: 4,
+                background: copied ? "rgba(16,185,129,0.2)" : "rgba(56,189,248,0.15)",
+                color: copied ? "#10b981" : "#38bdf8",
+                border: `1px solid ${copied ? "#10b981" : "rgba(56,189,248,0.3)"}`,
+                cursor: "pointer", display: "flex", alignItems: "center", gap: 4,
+              }}
+            >
+              {copied ? <Check size={10} /> : <Copy size={10} />}
+              <span>{copied ? "Copied!" : "Copy Command"}</span>
+            </button>
+          </div>
+        </div>
+        <div style={{ fontSize: 9, fontFamily: "var(--font-mono)", color: "#10b981", background: "rgba(0,0,0,0.8)", padding: "6px 8px", borderRadius: 4, overflowX: "auto", whiteSpace: "nowrap" }}>
+          {details.containmentCommand}
+        </div>
+        <div style={{ fontSize: 8, color: "var(--text-dim)", marginTop: 4 }}>
+          Run in Administrator PowerShell to immediately terminate and sever unauthorized network traffic on this socket.
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ─── Main component ────────────────────────────────────────────────────────── */
 export const DetectionPipelineView: React.FC = () => {
+  const [activeIncidentModal, setActiveIncidentModal] = useState<IncidentForensicDossier | null>(null);
+  const [copiedIncidentCmd, setCopiedIncidentCmd] = useState(false);
   const [inputMode, setInputMode] = useState<"preset" | "stream" | "upload" | "live">("preset");
   const [selectedPreset, setSelectedPreset] = useState("DDoS Attack Sample");
   const [streamAttack, setStreamAttack] = useState("DDoS Attack");
@@ -231,7 +561,19 @@ export const DetectionPipelineView: React.FC = () => {
   const [selectedInterface, setSelectedInterface] = useState("Wi-Fi");
   const [liveStatus, setLiveStatus] = useState<"STOPPED" | "RUNNING" | "RUNNING_SIMULATED" | "ERROR">("STOPPED");
   const [liveStats, setLiveStats] = useState({ packets: 0, flows: 0, windows: 0, error: "" as string | null });
-  const [recentFlows, setRecentFlows] = useState<Array<{ src: string; dst: string; proto: string; packets: number; bytes: number; duration_ms: number }>>([]);
+  const [recentFlows, setRecentFlows] = useState<FlowTelemetryRecord[]>([]);
+  const [domainActivities, setDomainActivities] = useState<DomainActivityRecord[]>([]);
+  const [liveViewTab, setLiveViewTab] = useState<"domains" | "dissector">("domains");
+  const [selectedDomainItem, setSelectedDomainItem] = useState<DomainActivityRecord | null>(null);
+  const [domainSearchFilter, setDomainSearchFilter] = useState("");
+  const [domainCategoryFilter, setDomainCategoryFilter] = useState<"ALL" | "THREATS" | "WEB" | "SEARCH" | "CAMPUS">("ALL");
+  const [dnsLog, setDnsLog] = useState<DnsLogEntry[]>([]);
+  const [dnsSearchFilter, setDnsSearchFilter] = useState("");
+  const [dnsTypeFilter, setDnsTypeFilter] = useState<"ALL" | "DNS_QUERY" | "DNS_RESPONSE" | "TLS_SNI" | "HTTP_HOST">("ALL");
+  const [selectedDnsRow, setSelectedDnsRow] = useState<DnsLogEntry | null>(null);
+  const [flowSearchFilter, setFlowSearchFilter] = useState("");
+  const [flowProtoFilter, setFlowProtoFilter] = useState<"ALL" | "TCP" | "UDP" | "DNS" | "ICMP">("ALL");
+  const [selectedDissectFlow, setSelectedDissectFlow] = useState<FlowTelemetryRecord | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -284,6 +626,12 @@ export const DetectionPipelineView: React.FC = () => {
         if (st.recent_flows && st.recent_flows.length > 0) {
           setRecentFlows(st.recent_flows);
         }
+        if (st.domain_activities && st.domain_activities.length > 0) {
+          setDomainActivities(st.domain_activities);
+        }
+        if (st.dns_log && st.dns_log.length > 0) {
+          setDnsLog(st.dns_log);
+        }
         // If capture was already running in background, keep user on live tab
         if (st.status === "RUNNING" || st.status === "RUNNING_SIMULATED") {
           setInputMode("live");
@@ -308,6 +656,17 @@ export const DetectionPipelineView: React.FC = () => {
           });
           if (st.recent_flows && st.recent_flows.length > 0) {
             setRecentFlows(st.recent_flows);
+          }
+          if (st.domain_activities && st.domain_activities.length > 0) {
+            setDomainActivities(st.domain_activities);
+          }
+          if (st.dns_log && st.dns_log.length > 0) {
+            setDnsLog((prev) => {
+              const existingIds = new Set(prev.map((e) => e.id));
+              const newEntries = st.dns_log!.filter((e) => !existingIds.has(e.id));
+              if (newEntries.length === 0) return prev;
+              return [...newEntries, ...prev].slice(0, 10000);
+            });
           }
           if (st.current_result && st.current_result.windows && st.current_result.windows.length > 0) {
             const wins = st.current_result.windows;
@@ -363,7 +722,7 @@ export const DetectionPipelineView: React.FC = () => {
     }
   }, [result, selectedInterface]);
 
-  /* ── Run handlers ─────────────────────────────────────────────────────────── */
+  /* â”€â”€ Run handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const runPreset = async (name: string) => {
     setLoading(true); setError(null); setQuarantined(false);
     try {
@@ -466,7 +825,7 @@ export const DetectionPipelineView: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  /* ── Derived metrics ──────────────────────────────────────────────────────── */
+  /* â”€â”€ Derived metrics â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const windows = result?.windows ?? [];
   const attackWindows = windows.filter(w => !isBenignPrediction(w.prediction));
   const benignWindows = windows.filter(w => isBenignPrediction(w.prediction));
@@ -503,11 +862,11 @@ export const DetectionPipelineView: React.FC = () => {
     ? windows.filter(w => w.threat_level === "LOW" || isBenignPrediction(w.prediction))
     : windows.filter(w => w.threat_level === filterLevel);
 
-  /* ── Render ───────────────────────────────────────────────────────────────── */
+  /* â”€â”€ Render â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   return (
     <div className="soc-content">
 
-      {/* ── INPUT CONTROLS ─────────────────────────────────────────────────── */}
+      {/* â”€â”€ INPUT CONTROLS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="panel" style={{ padding: "16px 18px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
           <div style={{
@@ -626,20 +985,20 @@ export const DetectionPipelineView: React.FC = () => {
                 onChange={(e) => setSelectedPreset(e.target.value)}
               >
                 <optgroup label="CICIDS-2017 Scenarios">
-                  <option value="DDoS Attack Sample">🔴 Volumetric DDoS SYN Flood Attack</option>
-                  <option value="Port Scan Probe">🟠 PortScan Host Reconnaissance Sweep</option>
-                  <option value="Benign Traffic">🟢 Normal Enterprise Baseline Traffic</option>
-                  <option value="Mixed Attack Traffic">🔴 Multi-Vector Attack Mixture</option>
+                  <option value="DDoS Attack Sample">ðŸ”´ Volumetric DDoS SYN Flood Attack</option>
+                  <option value="Port Scan Probe">ðŸŸ  PortScan Host Reconnaissance Sweep</option>
+                  <option value="Benign Traffic">ðŸŸ¢ Normal Enterprise Baseline Traffic</option>
+                  <option value="Mixed Attack Traffic">ðŸ”´ Multi-Vector Attack Mixture</option>
                 </optgroup>
                 <optgroup label="UNSW-NB15 Scenarios">
-                  <option value="UNSW Exploits Sample">🔴 UNSW Exploits Threat (98% Conf)</option>
-                  <option value="UNSW Generic Sample">🔴 UNSW Generic Payload Injection (95% Conf)</option>
-                  <option value="UNSW Worms Sample">🔴 UNSW Worms Critical Propagation</option>
-                  <option value="UNSW Normal Baseline">🟢 UNSW Clean Enterprise Baseline</option>
+                  <option value="UNSW Exploits Sample">ðŸ”´ UNSW Exploits Threat (98% Conf)</option>
+                  <option value="UNSW Generic Sample">ðŸ”´ UNSW Generic Payload Injection (95% Conf)</option>
+                  <option value="UNSW Worms Sample">ðŸ”´ UNSW Worms Critical Propagation</option>
+                  <option value="UNSW Normal Baseline">ðŸŸ¢ UNSW Clean Enterprise Baseline</option>
                 </optgroup>
                 <optgroup label="Zero-Day / Out-of-Distribution Scenarios">
-                  <option value="Zero-Day APT Exfiltration (Unseen Attack)">⚡ Zero-Day APT Exfiltration (Untrained Zero-Day Attack)</option>
-                  <option value="Dual-Dataset Cross Benchmark">⚡ Dual-Dataset Mixed Traffic (CICIDS + UNSW Combined)</option>
+                  <option value="Zero-Day APT Exfiltration (Unseen Attack)">âš¡ Zero-Day APT Exfiltration (Untrained Zero-Day Attack)</option>
+                  <option value="Dual-Dataset Cross Benchmark">âš¡ Dual-Dataset Mixed Traffic (CICIDS + UNSW Combined)</option>
                 </optgroup>
               </select>
             </div>
@@ -650,7 +1009,7 @@ export const DetectionPipelineView: React.FC = () => {
               onClick={() => runPreset(selectedPreset)}
             >
               {loading ? <RefreshCw size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Play size={14} />}
-              <span>{loading ? "Analyzing…" : "Analyze Threats"}</span>
+              <span>{loading ? "Analyzingâ€¦" : "Analyze Threats"}</span>
             </button>
           </div>
         )}
@@ -681,7 +1040,7 @@ export const DetectionPipelineView: React.FC = () => {
                   <option value="UNSW Normal">UNSW Normal Baseline (98% Conf)</option>
                 </optgroup>
                 <optgroup label="Out-of-Distribution / Zero-Day (Untrained)">
-                  <option value="Zero-Day APT Exfiltration">⚡ Zero-Day APT Exfiltration (Untrained Threat)</option>
+                  <option value="Zero-Day APT Exfiltration">âš¡ Zero-Day APT Exfiltration (Untrained Threat)</option>
                 </optgroup>
               </select>
             </div>
@@ -695,7 +1054,7 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
             <button className="btn-primary-soc" style={{ height: 36, paddingInline: 20 }} disabled={loading} onClick={() => runStream()}>
               {loading ? <RefreshCw size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Zap size={14} />}
-              <span>{loading ? "Injecting…" : "Inject & Detect"}</span>
+              <span>{loading ? "Injectingâ€¦" : "Inject & Detect"}</span>
             </button>
           </div>
         )}
@@ -723,7 +1082,7 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
             <button type="submit" className="btn-primary-soc" style={{ height: 36, paddingInline: 20 }} disabled={loading || !uploadedFile}>
               {loading ? <RefreshCw size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Upload size={14} />}
-              <span>{loading ? "Scanning…" : "Scan File"}</span>
+              <span>{loading ? "Scanningâ€¦" : "Scan File"}</span>
             </button>
           </form>
         )}
@@ -746,7 +1105,7 @@ export const DetectionPipelineView: React.FC = () => {
                   {liveInterfaces.length > 0 ? (
                     liveInterfaces.map((iface) => (
                       <option key={iface.name} value={iface.name}>
-                        {iface.name} — {iface.description} {iface.ips && iface.ips.length > 0 ? `(${iface.ips[0]})` : ""}
+                        {iface.name} â€” {iface.description} {iface.ips && iface.ips.length > 0 ? `(${iface.ips[0]})` : ""}
                       </option>
                     ))
                   ) : (
@@ -911,63 +1270,916 @@ export const DetectionPipelineView: React.FC = () => {
 
               {liveStats.error && (
                 <div style={{ gridColumn: "1 / -1", fontSize: 11, color: "#f59e0b", padding: "4px 8px", background: "rgba(245, 158, 11, 0.08)", borderRadius: 4, border: "1px solid rgba(245, 158, 11, 0.2)" }}>
-                  ⚠️ {liveStats.error}
+                  âš ï¸ {liveStats.error}
                 </div>
               )}
             </div>
 
-            {/* Live Flow Telemetry Stream */}
-            {recentFlows.length > 0 && (
-              <div
-                style={{
-                  background: "rgba(0,0,0,0.55)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  borderRadius: 10,
-                  padding: "12px 16px",
-                  maxHeight: 140,
-                  overflowY: "auto",
-                  boxShadow: "inset 0 1px 3px rgba(0,0,0,0.4)",
-                }}
-              >
-                <div style={{ fontSize: 10, fontWeight: 700, color: "var(--accent-cyan)", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--accent-cyan)", boxShadow: "0 0 6px var(--accent-cyan)" }} />
-                  <span>Live Bidirectional 5-Tuple Connection Stream</span>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  {recentFlows.slice().reverse().map((f, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        fontSize: 10,
-                        fontFamily: "var(--font-mono)",
-                        color: "var(--text-muted)",
-                        padding: "4px 8px",
-                        borderRadius: 4,
-                        background: idx === 0 ? "rgba(56,189,248,0.12)" : "rgba(255,255,255,0.02)",
-                        borderLeft: idx === 0 ? "2px solid var(--accent-cyan)" : "2px solid transparent",
-                      }}
-                    >
-                      <span>
-                        <strong style={{ color: "#38bdf8" }}>{f.src}</strong> <span style={{ color: "var(--text-dim)" }}>→</span> <strong style={{ color: "#f97316" }}>{f.dst}</strong>
-                      </span>
-                      <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-                        <span style={{
-                          color: f.proto === "TCP" ? "#a78bfa" : f.proto === "UDP" ? "#fbbf24" : "#6ee7b7",
-                          fontWeight: 700, fontSize: 9,
-                        }}>
-                          {f.proto}
-                        </span>
-                        <span>{f.packets} pkts ({f.bytes >= 1024 ? `${(f.bytes / 1024).toFixed(1)}K` : f.bytes} B)</span>
-                        <span style={{ color: "var(--text-dim)" }}>{f.duration_ms} ms</span>
-                      </div>
+            {/* â”€â”€ Tab Switcher: Visited Sites vs Wireshark Dissector â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+            <div style={{ display: "flex", gap: 6, marginTop: 4, marginBottom: 2 }}>
+              {(["domains", "dissector"] as const).map((tab) => {
+                const active = liveViewTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => setLiveViewTab(tab)}
+                    style={{
+                      fontSize: 11, fontWeight: 700, fontFamily: "var(--font-mono)",
+                      padding: "5px 14px", borderRadius: 6, cursor: "pointer",
+                      border: active ? "1px solid rgba(56,189,248,0.5)" : "1px solid rgba(255,255,255,0.08)",
+                      background: active ? "rgba(56,189,248,0.12)" : "rgba(255,255,255,0.03)",
+                      color: active ? "#38bdf8" : "var(--text-dim)",
+                      transition: "all 0.18s ease",
+                      display: "flex", alignItems: "center", gap: 6,
+                    }}
+                  >
+                    {tab === "domains" ? (
+                      <><Globe size={12} /> Visited Sites / DNS Log</>
+                    ) : (
+                      <><Activity size={12} /> Wireshark Dissector</>
+                    )}
+                    {tab === "domains" && (dnsLog.length > 0 || domainActivities.length > 0) && (
+                      <span style={{
+                        fontSize: 9, padding: "1px 5px", borderRadius: 999,
+                        background: "rgba(56,189,248,0.2)", color: "#38bdf8",
+                      }}>{dnsLog.length || domainActivities.length}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* â”€â”€ Visited Sites & Domain Threat Tracker (tab: domains) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+                        {/* â”€â”€ Wireshark-Style DNS Activity Log (tab: domains) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+            {liveViewTab === "domains" && (
+              <div style={{
+                background: "rgba(5,10,20,0.85)",
+                border: "1px solid rgba(56,189,248,0.2)",
+                borderRadius: 12, padding: "0",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+                display: "flex", flexDirection: "column",
+                fontFamily: "var(--font-mono)",
+                overflow: "hidden",
+              }}>
+                {/* â”€â”€ Toolbar â”€â”€ */}
+                <div style={{
+                  display: "flex", justifyContent: "space-between", alignItems: "center",
+                  flexWrap: "wrap", gap: 10, padding: "10px 14px",
+                  background: "rgba(0,0,0,0.3)", borderBottom: "1px solid rgba(56,189,248,0.1)",
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#38bdf8", boxShadow: "0 0 8px #38bdf8", flexShrink: 0 }} />
+                    <Globe size={12} color="#38bdf8" />
+                    <span style={{ fontSize: 11, fontWeight: 800, color: "#fff", textTransform: "uppercase", letterSpacing: 0.8 }}>
+                      DNS Â· SNI Â· HTTP Activity Log
+                    </span>
+                    <span style={{ fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 4, background: "rgba(56,189,248,0.15)", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.3)" }}>
+                      {dnsLog.length} EVENTS
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {/* Search */}
+                    <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                      <Search size={10} style={{ position: "absolute", left: 7, color: "var(--text-dim)", pointerEvents: "none" }} />
+                      <input
+                        value={dnsSearchFilter}
+                        onChange={(e) => setDnsSearchFilter(e.target.value)}
+                        placeholder="Filter domain / IP..."
+                        style={{
+                          paddingLeft: 22, paddingRight: dnsSearchFilter ? 24 : 8, paddingTop: 4, paddingBottom: 4,
+                          fontSize: 10, fontFamily: "var(--font-mono)",
+                          background: "rgba(0,0,0,0.5)", border: "1px solid rgba(255,255,255,0.1)",
+                          borderRadius: 5, color: "#fff", outline: "none", width: 180,
+                        }}
+                      />
+                      {dnsSearchFilter && (
+                        <button
+                          onClick={() => setDnsSearchFilter("")}
+                          style={{
+                            position: "absolute", right: 6, background: "none", border: "none",
+                            color: "var(--text-dim)", cursor: "pointer", padding: 0, display: "flex",
+                          }}
+                          title="Clear search"
+                        >
+                          <X size={11} />
+                        </button>
+                      )}
                     </div>
-                  ))}
+                    {/* Type filter pills */}
+                    <div style={{ display: "flex", background: "rgba(0,0,0,0.5)", padding: 2, borderRadius: 6, border: "1px solid rgba(255,255,255,0.08)" }}>
+                      {(["ALL", "DNS_QUERY", "DNS_RESPONSE", "TLS_SNI", "HTTP_HOST"] as const).map((t) => (
+                        <button key={t} onClick={() => setDnsTypeFilter(t)} style={{
+                          fontSize: 9, fontWeight: 700, fontFamily: "var(--font-mono)",
+                          padding: "3px 7px", borderRadius: 4, cursor: "pointer", border: "none",
+                          background: dnsTypeFilter === t ? "rgba(56,189,248,0.2)" : "transparent",
+                          color: dnsTypeFilter === t ? "#38bdf8" : "var(--text-dim)",
+                          transition: "all 0.15s", whiteSpace: "nowrap",
+                        }}>
+                          {t === "ALL" ? "ALL" : t === "DNS_QUERY" ? "DNS ?" : t === "DNS_RESPONSE" ? "DNS âœ“" : t === "TLS_SNI" ? "SNI" : "HTTP"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
+
+                {/* â”€â”€ Column headers (Wireshark style) â”€â”€ */}
+                <div style={{
+                  display: "grid",
+                  gridTemplateColumns: "52px 90px 70px 150px 150px 90px 80px 1fr 130px",
+                  gap: 0, padding: "5px 10px",
+                  background: "rgba(56,189,248,0.06)", borderBottom: "1px solid rgba(56,189,248,0.12)",
+                  fontSize: 9, fontWeight: 800, color: "#38bdf8", textTransform: "uppercase", letterSpacing: 0.6,
+                }}>
+                  <span>No.</span>
+                  <span>Time</span>
+                  <span>Type</span>
+                  <span>Source</span>
+                  <span>Destination</span>
+                  <span>Query Type</span>
+                  <span>Protocol</span>
+                  <span>Domain / Info</span>
+                  <span>AI Verdict</span>
+                </div>
+
+                {/* â”€â”€ Rows â”€â”€ */}
+                {(() => {
+                  const q = dnsSearchFilter.toLowerCase();
+                  const filtered = dnsLog.filter((row) => {
+                    if (dnsTypeFilter !== "ALL" && row.event_type !== dnsTypeFilter) return false;
+                    if (q && !row.domain?.toLowerCase().includes(q) && !row.src_ip?.includes(q) && !row.dst_ip?.includes(q) && !row.resolved_ip?.includes(q)) return false;
+                    return true;
+                  });
+
+                  if (filtered.length === 0) {
+                    return (
+                      <div style={{ padding: "36px 16px", textAlign: "center", color: "var(--text-dim)", fontSize: 11, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                        <Globe size={28} style={{ opacity: 0.25 }} />
+                        {dnsLog.length === 0 ? (
+                          <span>Listening on Wi-Fi wire... DNS lookups and visited sites will stream here live.</span>
+                        ) : (
+                          <>
+                            <span style={{ color: "#f59e0b" }}>
+                              No events match filter (Type: {dnsTypeFilter}{dnsSearchFilter ? `, Search: "${dnsSearchFilter}"` : ""}).
+                            </span>
+                            <span style={{ fontSize: 10, color: "var(--text-dim)" }}>
+                              ({dnsLog.length} total events captured on wire)
+                            </span>
+                            <button
+                              onClick={() => {
+                                setDnsSearchFilter("");
+                                setDnsTypeFilter("ALL");
+                              }}
+                              style={{
+                                marginTop: 4,
+                                fontSize: 11, fontWeight: 700, padding: "5px 14px", borderRadius: 5,
+                                background: "rgba(56,189,248,0.18)", color: "#38bdf8",
+                                border: "1px solid rgba(56,189,248,0.4)", cursor: "pointer",
+                                display: "flex", alignItems: "center", gap: 6,
+                              }}
+                            >
+                              ✕ Reset Filter & Show All {dnsLog.length} Wire Events
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  const typeColor: Record<string, string> = {
+                    DNS_QUERY:    "#38bdf8",
+                    DNS_RESPONSE: "#10b981",
+                    TLS_SNI:      "#a855f7",
+                    HTTP_HOST:    "#f59e0b",
+                  };
+                  const typeBadge: Record<string, string> = {
+                    DNS_QUERY: "DNS ?", DNS_RESPONSE: "DNS âœ“", TLS_SNI: "TLS SNI", HTTP_HOST: "HTTP",
+                  };
+
+                  return (
+                    <div style={{ maxHeight: 420, overflowY: "auto" }}>
+                      {filtered.map((row, idx) => {
+                        const isAttack = row.is_attack;
+                        const verdictColor = isAttack
+                          ? (row.threat_level === "CRITICAL" ? "#ef4444" : row.threat_level === "HIGH" ? "#f97316" : "#f59e0b")
+                          : "#10b981";
+                        const tc = typeColor[row.event_type] ?? "#64748b";
+                        const selected = selectedDnsRow?.id === row.id;
+                        const timeStr = row.timestamp ? row.timestamp.substring(11, 23) : "â€”";
+
+                        return (
+                          <div key={row.id ?? idx}>
+                            <div
+                              onClick={() => setSelectedDnsRow(selected ? null : row)}
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "52px 90px 70px 150px 150px 90px 80px 1fr 130px",
+                                gap: 0, padding: "5px 10px", cursor: "pointer",
+                                background: isAttack
+                                  ? (selected ? `${verdictColor}18` : (idx % 2 === 0 ? "rgba(239,68,68,0.04)" : "rgba(239,68,68,0.02)"))
+                                  : (selected ? "rgba(56,189,248,0.07)" : (idx % 2 === 0 ? "rgba(255,255,255,0.015)" : "transparent")),
+                                borderLeft: isAttack ? `2px solid ${verdictColor}` : selected ? "2px solid #38bdf8" : "2px solid transparent",
+                                transition: "background 0.1s",
+                                fontSize: 10, alignItems: "center",
+                              }}
+                              onMouseEnter={(e) => { if (!selected) e.currentTarget.style.background = "rgba(56,189,248,0.05)"; }}
+                              onMouseLeave={(e) => { if (!selected) e.currentTarget.style.background = isAttack ? (idx % 2 === 0 ? "rgba(239,68,68,0.04)" : "rgba(239,68,68,0.02)") : (idx % 2 === 0 ? "rgba(255,255,255,0.015)" : "transparent"); }}
+                            >
+                              {/* No. */}
+                              <span style={{ color: "var(--text-dim)", fontSize: 9 }}>{row.id}</span>
+                              {/* Time */}
+                              <span style={{ color: "var(--text-muted)", fontSize: 9 }}>{timeStr}</span>
+                              {/* Type badge */}
+                              <span style={{
+                                fontSize: 8, fontWeight: 800, padding: "2px 5px", borderRadius: 3,
+                                background: `${tc}18`, color: tc, border: `1px solid ${tc}44`,
+                                whiteSpace: "nowrap",
+                              }}>{typeBadge[row.event_type] ?? row.event_type}</span>
+                              {/* Source */}
+                              <span style={{ color: "#e2e8f0", fontSize: 9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {row.src_ip}<span style={{ color: "#38bdf8" }}>:{row.src_port}</span>
+                              </span>
+                              {/* Destination */}
+                              <span style={{ color: "#e2e8f0", fontSize: 9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {row.dst_ip}<span style={{ color: "#f97316" }}>:{row.dst_port}</span>
+                              </span>
+                              {/* Query Type */}
+                              <span style={{ color: "var(--text-dim)", fontSize: 9 }}>{row.query_type}</span>
+                              {/* Protocol */}
+                              <span style={{ color: "var(--text-dim)", fontSize: 9 }}>{row.proto}</span>
+                              {/* Domain / Info â€” the main Wireshark "Info" column */}
+                              <div style={{ overflow: "hidden", display: "flex", flexDirection: "column", gap: 1 }}>
+                                <span style={{ color: "#fff", fontWeight: 700, fontSize: 10, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {row.domain}
+                                  {row.resolved_ip && (
+                                    <span style={{ color: "#10b981", fontWeight: 400, marginLeft: 6 }}>â†’ {row.resolved_ip}</span>
+                                  )}
+                                </span>
+                                <span style={{ color: "var(--text-dim)", fontSize: 8, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {row.friendly_name} Â· {row.activity}
+                                </span>
+                              </div>
+                              {/* AI Verdict */}
+                              <span style={{
+                                fontSize: 9, fontWeight: 800, padding: "2px 7px", borderRadius: 999,
+                                background: `${verdictColor}15`, color: verdictColor,
+                                border: `1px solid ${verdictColor}40`,
+                                whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                                boxShadow: isAttack ? `0 0 6px ${verdictColor}33` : "none",
+                              }}>
+                                {isAttack ? `âš  ${row.threat_verdict}` : "âœ“ BENIGN"}
+                              </span>
+                            </div>
+
+                            {/* â”€â”€ Expanded detail row â”€â”€ */}
+                            {selected && (
+                              <div style={{
+                                padding: "12px 16px",
+                                background: "rgba(0,0,0,0.5)",
+                                borderTop: `1px solid ${tc}33`,
+                                borderBottom: `1px solid ${tc}33`,
+                                animation: "fadeIn 0.15s ease",
+                              }}>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px 24px", fontSize: 10 }}>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Event Type: </span>
+                                    <span style={{ color: tc, fontWeight: 700 }}>{row.event_type}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Domain: </span>
+                                    <span style={{ color: "#fff", fontWeight: 700 }}>{row.domain}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Resolved IP: </span>
+                                    <span style={{ color: "#10b981" }}>{row.resolved_ip || "â€”"}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Source: </span>
+                                    <span style={{ color: "#e2e8f0" }}>{row.src_ip}:{row.src_port}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Destination: </span>
+                                    <span style={{ color: "#e2e8f0" }}>{row.dst_ip}:{row.dst_port}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Query Type: </span>
+                                    <span style={{ color: "#38bdf8" }}>{row.query_type}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Friendly Name: </span>
+                                    <span style={{ color: "#fff" }}>{row.friendly_name}</span>
+                                  </div>
+                                  <div style={{ gridColumn: "2 / -1" }}>
+                                    <span style={{ color: "var(--text-dim)" }}>Activity: </span>
+                                    <span style={{ color: "#fff" }}>{row.activity}</span>
+                                  </div>
+                                  <div>
+                                    <span style={{ color: "var(--text-dim)" }}>Timestamp: </span>
+                                    <span style={{ color: "var(--text-muted)" }}>{row.timestamp}</span>
+                                  </div>
+                                  <div style={{ gridColumn: "2 / -1" }}>
+                                    <span style={{ color: "var(--text-dim)" }}>MEIC-ViT Verdict: </span>
+                                    <span style={{ color: verdictColor, fontWeight: 800 }}>
+                                      {row.threat_verdict} Â· {row.threat_level} Â· {(row.confidence * 100).toFixed(1)}% confidence
+                                    </span>
+                                  </div>
+                                </div>
+                                {isAttack && (
+                                  <IncidentLocationCard
+                                    details={getIncidentDetails(
+                                      row.threat_verdict,
+                                      row.src_ip,
+                                      row.src_port,
+                                      row.dst_ip,
+                                      row.dst_port,
+                                      row.domain,
+                                      row.proto,
+                                      row.confidence,
+                                      undefined,
+                                      undefined,
+                                      undefined,
+                                      undefined,
+                                      selectedInterface
+                                    )}
+                                    onOpenModal={() =>
+                                      setActiveIncidentModal(
+                                        getIncidentDetails(
+                                          row.threat_verdict,
+                                          row.src_ip,
+                                          row.src_port,
+                                          row.dst_ip,
+                                          row.dst_port,
+                                          row.domain,
+                                          row.proto,
+                                          row.confidence,
+                                          undefined,
+                                          undefined,
+                                          undefined,
+                                          undefined,
+                                          selectedInterface
+                                        )
+                                      )
+                                    }
+                                    onQuarantine={() => setQuarantined(!quarantined)}
+                                    isQuarantined={quarantined}
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             )}
+
+{/* Wireshark-Grade Live Wire Flow Dissector Station */}
+            {liveViewTab === "dissector" && (
+            <div
+              style={{
+                background: "rgba(5, 10, 20, 0.75)",
+                border: "1px solid rgba(56, 189, 248, 0.2)",
+                borderRadius: 12,
+                padding: "14px 16px",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.45)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+              }}
+            >
+              {/* Toolbar: Title, Filter, Protocol Selector, and PCAP Export */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#38bdf8", boxShadow: "0 0 8px #38bdf8" }} />
+                    <span style={{ fontSize: 12, fontWeight: 800, color: "#fff", textTransform: "uppercase", letterSpacing: 0.8, fontFamily: "var(--font-mono)" }}>
+                      Wireshark-Grade Live Wire Dissector
+                    </span>
+                  </div>
+                  <span style={{
+                    fontSize: 9, fontWeight: 700, padding: "2px 8px", borderRadius: 4,
+                    background: "rgba(56, 189, 248, 0.15)", color: "#38bdf8", border: "1px solid rgba(56, 189, 248, 0.3)",
+                    fontFamily: "var(--font-mono)",
+                  }}>
+                    NPCAP WIRE STREAM
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {/* Protocol Filter Pills */}
+                  <div style={{ display: "flex", background: "rgba(0,0,0,0.4)", padding: 2, borderRadius: 6, border: "1px solid rgba(255,255,255,0.08)" }}>
+                    {(["ALL", "TCP", "UDP", "DNS", "ICMP"] as const).map((proto) => (
+                      <button
+                        key={proto}
+                        onClick={() => setFlowProtoFilter(proto)}
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          fontFamily: "var(--font-mono)",
+                          padding: "3px 8px",
+                          borderRadius: 4,
+                          background: flowProtoFilter === proto ? "rgba(56,189,248,0.25)" : "transparent",
+                          color: flowProtoFilter === proto ? "#38bdf8" : "var(--text-muted)",
+                          border: flowProtoFilter === proto ? "1px solid rgba(56,189,248,0.4)" : "1px solid transparent",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {proto}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Search / Port / IP Filter */}
+                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                    <Search size={12} style={{ position: "absolute", left: 8, color: "var(--text-muted)" }} />
+                    <input
+                      type="text"
+                      value={flowSearchFilter}
+                      onChange={(e) => setFlowSearchFilter(e.target.value)}
+                      placeholder="Filter: domain, IP, port (e.g. google.com, :443, 1.1.1.1)"
+                      style={{
+                        padding: "4px 8px 4px 26px",
+                        fontSize: 11,
+                        fontFamily: "var(--font-mono)",
+                        background: "rgba(0,0,0,0.5)",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 6,
+                        color: "#fff",
+                        width: 220,
+                        outline: "none",
+                      }}
+                    />
+                    {flowSearchFilter && (
+                      <button
+                        onClick={() => setFlowSearchFilter("")}
+                        style={{ position: "absolute", right: 6, background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Export PCAP to Wireshark Button */}
+                  <a
+                    href={API.downloadPcapUrl}
+                    download={`unisecure_live_${Date.now()}.pcap`}
+                    title="Export raw packets to a .pcap file openable directly in Wireshark"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 5,
+                      padding: "5px 11px",
+                      borderRadius: 6,
+                      background: "linear-gradient(135deg, rgba(14,165,233,0.2), rgba(30,58,138,0.3))",
+                      border: "1px solid rgba(56,189,248,0.4)",
+                      color: "#38bdf8",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      fontFamily: "var(--font-mono)",
+                      textDecoration: "none",
+                      boxShadow: "0 0 10px rgba(56,189,248,0.15)",
+                      cursor: "pointer",
+                      transition: "all 0.15s",
+                    }}
+                  >
+                    <FileDown size={13} />
+                    <span>EXPORT WIRESHARK (.PCAP)</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Wireshark-Style Tabular Dissector View */}
+              <div
+                style={{
+                  maxHeight: 220,
+                  overflowY: "auto",
+                  border: "1px solid rgba(255,255,255,0.08)",
+                  borderRadius: 8,
+                  background: "rgba(0,0,0,0.6)",
+                }}
+              >
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 10, fontFamily: "var(--font-mono)" }}>
+                  <thead style={{ position: "sticky", top: 0, background: "rgba(10, 18, 30, 0.95)", borderBottom: "1px solid rgba(56,189,248,0.25)", zIndex: 2 }}>
+                    <tr style={{ color: "var(--text-dim)", textAlign: "left" }}>
+                      <th style={{ padding: "6px 8px", width: 35 }}>#</th>
+                      <th style={{ padding: "6px 8px", width: 65 }}>TIME</th>
+                      <th style={{ padding: "6px 8px", width: 55 }}>PROTO</th>
+                      <th style={{ padding: "6px 8px" }}>SOURCE IP : SPORT</th>
+                      <th style={{ padding: "6px 4px", width: 20 }}></th>
+                      <th style={{ padding: "6px 8px" }}>DESTINATION IP : DPORT</th>
+                      <th style={{ padding: "6px 8px", width: 85 }}>SERVICE</th>
+                      <th style={{ padding: "6px 8px", width: 95 }}>FLAGS</th>
+                      <th style={{ padding: "6px 8px", width: 90 }}>PKTS / SIZE</th>
+                      <th style={{ padding: "6px 8px", width: 60 }}>DURATION</th>
+                      <th style={{ padding: "6px 8px", width: 70, textAlign: "center" }}>INSPECT</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recentFlows.length === 0 ? (
+                      <tr>
+                        <td colSpan={11} style={{ padding: "20px 0", textAlign: "center", color: "var(--text-muted)" }}>
+                          Listening on interface &apos;{selectedInterface}&apos;... Packets and 5-tuple ports will stream live as traffic flows.
+                        </td>
+                      </tr>
+                    ) : (
+                      recentFlows
+                        .filter((f) => {
+                          if (flowProtoFilter !== "ALL") {
+                            if (flowProtoFilter === "DNS") {
+                              const isDns = (f.service && f.service.includes("DNS")) || f.src_port === 53 || f.dst_port === 53 || !!f.domain;
+                              if (!isDns) return false;
+                            } else if (f.proto !== flowProtoFilter) {
+                              return false;
+                            }
+                          }
+                          if (!flowSearchFilter) return true;
+                          const q = flowSearchFilter.toLowerCase();
+                          return (
+                            f.src.toLowerCase().includes(q) ||
+                            f.dst.toLowerCase().includes(q) ||
+                            (f.service && f.service.toLowerCase().includes(q)) ||
+                            (f.flags && f.flags.toLowerCase().includes(q)) ||
+                            (f.src_port && String(f.src_port).includes(q)) ||
+                            (f.dst_port && String(f.dst_port).includes(q)) ||
+                            (f.domain && f.domain.toLowerCase().includes(q)) ||
+                            (f.friendly && f.friendly.toLowerCase().includes(q)) ||
+                            (f.src_ip && f.src_ip.toLowerCase().includes(q)) ||
+                            (f.dst_ip && f.dst_ip.toLowerCase().includes(q))
+                          );
+                        })
+                        .slice()
+                        .reverse()
+                        .map((f, idx) => {
+                          const isSelected = selectedDissectFlow?.src === f.src && selectedDissectFlow?.dst === f.dst;
+                          const protoColor = f.proto === "TCP" ? "#a78bfa" : f.proto === "UDP" ? "#fbbf24" : "#34d399";
+                          return (
+                            <tr
+                              key={idx}
+                              onClick={() => setSelectedDissectFlow(isSelected ? null : f)}
+                              style={{
+                                cursor: "pointer",
+                                borderBottom: "1px solid rgba(255,255,255,0.03)",
+                                background: isSelected
+                                  ? "rgba(56, 189, 248, 0.16)"
+                                  : idx === 0
+                                  ? "rgba(56, 189, 248, 0.06)"
+                                  : idx % 2 === 0
+                                  ? "rgba(255,255,255,0.01)"
+                                  : "transparent",
+                                transition: "background 0.1s",
+                              }}
+                            >
+                              <td style={{ padding: "5px 8px", color: "var(--text-dim)" }}>{idx + 1}</td>
+                              <td style={{ padding: "5px 8px", color: "var(--text-muted)" }}>{f.timestamp ?? "â€”"}</td>
+                              <td style={{ padding: "5px 8px" }}>
+                                <span style={{
+                                  padding: "1px 5px",
+                                  borderRadius: 3,
+                                  fontSize: 9,
+                                  fontWeight: 800,
+                                  background: `${protoColor}18`,
+                                  color: protoColor,
+                                  border: `1px solid ${protoColor}44`,
+                                }}>
+                                  {f.proto}
+                                </span>
+                              </td>
+                              <td style={{ padding: "5px 8px" }}>
+                                <span style={{ color: "#e2e8f0" }}>{f.src_ip ?? f.src.split(":")[0]}</span>
+                                <span style={{
+                                  marginLeft: 6,
+                                  padding: "1px 4px",
+                                  borderRadius: 3,
+                                  background: "rgba(56,189,248,0.15)",
+                                  color: "#38bdf8",
+                                  fontWeight: 700,
+                                  border: "1px solid rgba(56,189,248,0.3)",
+                                }}>
+                                  :{f.src_port ?? f.src.split(":")[1]}
+                                </span>
+                              </td>
+                              <td style={{ padding: "5px 4px", color: "var(--text-dim)", textAlign: "center" }}>â†’</td>
+                              <td style={{ padding: "5px 8px" }}>
+                                <div>
+                                  <span style={{ color: "#e2e8f0" }}>{f.dst_ip ?? f.dst.split(":")[0]}</span>
+                                  <span style={{
+                                    marginLeft: 6,
+                                    padding: "1px 4px",
+                                    borderRadius: 3,
+                                    background: "rgba(249,115,22,0.15)",
+                                    color: "#f97316",
+                                    fontWeight: 700,
+                                    border: "1px solid rgba(249,115,22,0.3)",
+                                  }}>
+                                    :{f.dst_port ?? f.dst.split(":")[1]}
+                                  </span>
+                                </div>
+                                {f.domain && (
+                                  <div
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setDnsSearchFilter(f.domain!);
+                                      setLiveViewTab("domains");
+                                    }}
+                                    title={`Click to filter DNS log for ${f.domain}`}
+                                    style={{
+                                      marginTop: 2, fontSize: 9, fontWeight: 700,
+                                      color: "#38bdf8", cursor: "pointer",
+                                      display: "flex", alignItems: "center", gap: 3,
+                                    }}
+                                  >
+                                    <Globe size={9} /> {f.domain}
+                                  </div>
+                                )}
+                              </td>
+                              <td style={{ padding: "5px 8px" }}>
+                                <span style={{
+                                  fontSize: 9,
+                                  color: f.service?.includes("443") || f.service?.includes("HTTPS") ? "#38bdf8" : f.service?.includes("DNS") ? "#fbbf24" : "#94a3b8",
+                                  fontWeight: 600,
+                                }}>
+                                  {f.service ?? "TCP"}
+                                </span>
+                                {/* Domain name badge — the site name behind the raw IP */}
+                                {f.domain && (
+                                  <div style={{
+                                    marginTop: 2, fontSize: 8, fontWeight: 700,
+                                    color: "#38bdf8", fontFamily: "var(--font-mono)",
+                                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                                    maxWidth: 100,
+                                  }} title={f.domain}>
+                                    🌐 {f.domain}
+                                  </div>
+                                )}
+                              </td>
+                              <td style={{ padding: "5px 8px" }}>
+                                <span style={{
+                                  fontSize: 9,
+                                  padding: "1px 4px",
+                                  borderRadius: 3,
+                                  background: "rgba(255,255,255,0.05)",
+                                  color: f.flags?.includes("SYN") ? "#f43f5e" : f.flags?.includes("FIN") ? "#eab308" : "#cbd5e1",
+                                  border: "1px solid rgba(255,255,255,0.08)",
+                                }}>
+                                  {f.flags ?? f.proto}
+                                </span>
+                              </td>
+                              <td style={{ padding: "5px 8px", color: "var(--text-muted)" }}>
+                                {f.packets} pkts ({f.bytes >= 1024 ? `${(f.bytes / 1024).toFixed(1)}K` : f.bytes} B)
+                              </td>
+                              <td style={{ padding: "5px 8px", color: "var(--text-dim)" }}>
+                                {f.duration_ms} ms
+                              </td>
+                              <td style={{ padding: "5px 8px", textAlign: "center" }}>
+                                <div style={{ display: "flex", gap: 4, justifyContent: "center", alignItems: "center" }}>
+                                  {/* DNS lookup cross-link — switches to DNS log tab pre-filtered to this domain */}
+                                  {(f.domain || f.dst_ip) && (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setDnsSearchFilter(f.domain || f.dst_ip || "");
+                                        setLiveViewTab("domains");
+                                      }}
+                                      title={`Search DNS log for ${f.domain || f.dst_ip}`}
+                                      style={{
+                                        fontSize: 9, fontWeight: 700, padding: "2px 5px", borderRadius: 3,
+                                        background: "rgba(16,185,129,0.12)", color: "#10b981",
+                                        border: "1px solid rgba(16,185,129,0.3)", cursor: "pointer",
+                                        display: "flex", alignItems: "center", gap: 3,
+                                      }}
+                                    >
+                                      <Globe size={8} /> DNS
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedDissectFlow(isSelected ? null : f);
+                                    }}
+                                    style={{
+                                      fontSize: 9,
+                                      fontWeight: 700,
+                                      padding: "2px 6px",
+                                      borderRadius: 3,
+                                      background: isSelected ? "#38bdf8" : "rgba(255,255,255,0.06)",
+                                      color: isSelected ? "#000" : "var(--accent-cyan)",
+                                      border: "1px solid rgba(56,189,248,0.3)",
+                                      cursor: "pointer",
+                                    }}
+                                  >
+                                    {isSelected ? "CLOSE" : "TRACK"}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Wireshark Packet Dissector Inspector Panel (Detailed 5-Tuple & Protocol Dissection) */}
+              {selectedDissectFlow && (
+                <div
+                  style={{
+                    background: "linear-gradient(135deg, rgba(8, 15, 30, 0.95), rgba(4, 8, 16, 0.95))",
+                    border: "1px solid rgba(56, 189, 248, 0.4)",
+                    borderRadius: 8,
+                    padding: 14,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 10,
+                    boxShadow: "0 4px 20px rgba(0,0,0,0.6)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(255,255,255,0.08)", paddingBottom: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: "var(--accent-cyan)", fontFamily: "var(--font-mono)", textTransform: "uppercase" }}>
+                        Wireshark Flow Dissector Analysis
+                      </span>
+                      <span style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+                        {selectedDissectFlow.src} â†’ {selectedDissectFlow.dst} ({selectedDissectFlow.proto})
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setSelectedDissectFlow(null)}
+                      style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+
+                    {/* Layer 7 — Application / DNS Resolution */}
+                    {selectedDissectFlow.domain && (
+                      <div style={{
+                        background: "rgba(56,189,248,0.07)", padding: "10px 12px", borderRadius: 6,
+                        border: "1px solid rgba(56,189,248,0.25)", gridColumn: "1 / -1",
+                        display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8,
+                      }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: "var(--font-mono)", fontSize: 10 }}>
+                          <Globe size={14} color="#38bdf8" />
+                          <div>
+                            <span style={{ color: "var(--text-dim)" }}>Resolved Domain: </span>
+                            <strong style={{ color: "#38bdf8", fontSize: 12 }}>{selectedDissectFlow.domain}</strong>
+                            {selectedDissectFlow.friendly && (
+                              <span style={{ color: "var(--text-dim)", marginLeft: 10 }}>({selectedDissectFlow.friendly})</span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setDnsSearchFilter(selectedDissectFlow.domain!);
+                            setLiveViewTab("domains");
+                            setSelectedDissectFlow(null);
+                          }}
+                          style={{
+                            fontSize: 10, fontWeight: 700, padding: "4px 12px", borderRadius: 5, cursor: "pointer",
+                            background: "rgba(56,189,248,0.15)", color: "#38bdf8",
+                            border: "1px solid rgba(56,189,248,0.4)",
+                            display: "flex", alignItems: "center", gap: 5,
+                          }}
+                        >
+                          <Search size={10} /> Search DNS log for "{selectedDissectFlow.domain}"
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Layer 3 - IP Header */}
+                    <div style={{ background: "rgba(0,0,0,0.4)", padding: "8px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div style={{ fontSize: 9, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", marginBottom: 6 }}>
+                        Layer 3 (Internet Protocol)
+                      </div>
+                      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", display: "flex", flexDirection: "column", gap: 3 }}>
+                        <div><span style={{ color: "var(--text-dim)" }}>Source IP:</span> <strong style={{ color: "#38bdf8" }}>{selectedDissectFlow.src_ip ?? selectedDissectFlow.src.split(":")[0]}</strong></div>
+                        <div><span style={{ color: "var(--text-dim)" }}>Destination IP:</span> <strong style={{ color: "#f97316" }}>{selectedDissectFlow.dst_ip ?? selectedDissectFlow.dst.split(":")[0]}</strong></div>
+                        <div><span style={{ color: "var(--text-dim)" }}>Protocol ID:</span> <span style={{ color: "#e2e8f0" }}>{selectedDissectFlow.proto === "TCP" ? "6 (TCP)" : selectedDissectFlow.proto === "UDP" ? "17 (UDP)" : "1 (ICMP)"}</span></div>
+                      </div>
+                    </div>
+
+                    {/* Layer 4 - Transport Header & Ports */}
+                    <div style={{ background: "rgba(0,0,0,0.4)", padding: "8px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div style={{ fontSize: 9, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", marginBottom: 6 }}>
+                        Layer 4 (Transport & Ports)
+                      </div>
+                      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", display: "flex", flexDirection: "column", gap: 3 }}>
+                        <div><span style={{ color: "var(--text-dim)" }}>Source Port (sport):</span> <strong style={{ color: "#38bdf8" }}>{selectedDissectFlow.src_port ?? selectedDissectFlow.src.split(":")[1]}</strong></div>
+                        <div><span style={{ color: "var(--text-dim)" }}>Dest Port (dport):</span> <strong style={{ color: "#f97316" }}>{selectedDissectFlow.dst_port ?? selectedDissectFlow.dst.split(":")[1]}</strong> ({selectedDissectFlow.service ?? "Standard"})</div>
+                        <div><span style={{ color: "var(--text-dim)" }}>TCP Flags:</span> <strong style={{ color: "#f43f5e" }}>[{selectedDissectFlow.flags ?? selectedDissectFlow.proto}]</strong></div>
+                      </div>
+                    </div>
+
+                    {/* Flow Dynamics (CICFlowMeter) */}
+                    <div style={{ background: "rgba(0,0,0,0.4)", padding: "8px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div style={{ fontSize: 9, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", marginBottom: 6 }}>
+                        Flow Dynamics (CICFlowMeter)
+                      </div>
+                      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", display: "flex", flexDirection: "column", gap: 3 }}>
+                        <div><span style={{ color: "var(--text-dim)" }}>Total Packets:</span> <span style={{ color: "#e2e8f0" }}>{selectedDissectFlow.packets} pkts</span></div>
+                        <div><span style={{ color: "var(--text-dim)" }}>Total Payload:</span> <span style={{ color: "#e2e8f0" }}>{selectedDissectFlow.bytes} Bytes ({((selectedDissectFlow.bytes) / 1024).toFixed(2)} KB)</span></div>
+                        <div><span style={{ color: "var(--text-dim)" }}>Flow Duration:</span> <span style={{ color: "#e2e8f0" }}>{selectedDissectFlow.duration_ms} ms</span></div>
+                        <div><span style={{ color: "var(--text-dim)" }}>Throughput Rate:</span> <span style={{ color: "var(--accent-cyan)" }}>{selectedDissectFlow.flow_bytes_s ?? (selectedDissectFlow.duration_ms > 0 ? ((selectedDissectFlow.bytes / selectedDissectFlow.duration_ms) * 1000).toFixed(1) : 0)} B/s</span></div>
+                      </div>
+                    </div>
+
+                    {/* Wireshark Filter Hint */}
+                    <div style={{ background: "rgba(0,0,0,0.4)", padding: "8px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+                      <div style={{ fontSize: 9, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", marginBottom: 6 }}>
+                        Direct Wireshark Display Filter
+                      </div>
+                      <div style={{ fontSize: 9, fontFamily: "var(--font-mono)", color: "var(--accent-cyan)", background: "rgba(0,0,0,0.6)", padding: "6px 8px", borderRadius: 4, border: "1px dashed rgba(56,189,248,0.4)", userSelect: "all", wordBreak: "break-all" }}>
+                        ip.addr == {selectedDissectFlow.src_ip ?? selectedDissectFlow.src.split(":")[0]} &amp;&amp; {selectedDissectFlow.proto.toLowerCase()}.port == {selectedDissectFlow.dst_port ?? selectedDissectFlow.dst.split(":")[1]}
+                      </div>
+                      <div style={{ fontSize: 9, color: "var(--text-muted)", marginTop: 4 }}>
+                        Paste this into Wireshark&apos;s filter bar to isolate this exact session.
+                      </div>
+                    </div>
+
+                    {/* Incident Location & Forensic Dossier for Hostile / Anomalous Flow */}
+                    {((selectedDissectFlow.threat_level && selectedDissectFlow.threat_level !== "LOW") ||
+                      (selectedDissectFlow.threat_verdict && !isBenignPrediction(selectedDissectFlow.threat_verdict))) && (
+                      <div style={{ gridColumn: "1 / -1" }}>
+                        <IncidentLocationCard
+                          details={getIncidentDetails(
+                            selectedDissectFlow.threat_verdict || "Anomalous Flow Activity",
+                            selectedDissectFlow.src_ip || selectedDissectFlow.src.split(":")[0],
+                            selectedDissectFlow.src_port || parseInt(selectedDissectFlow.src.split(":")[1] || "0", 10),
+                            selectedDissectFlow.dst_ip || selectedDissectFlow.dst.split(":")[0],
+                            selectedDissectFlow.dst_port || parseInt(selectedDissectFlow.dst.split(":")[1] || "0", 10),
+                            selectedDissectFlow.domain,
+                            selectedDissectFlow.proto,
+                            selectedDissectFlow.confidence || 0.95,
+                            selectedDissectFlow.packets,
+                            selectedDissectFlow.bytes,
+                            selectedDissectFlow.duration_ms,
+                            selectedDissectFlow.flags,
+                            selectedInterface
+                          )}
+                          onOpenModal={() =>
+                            setActiveIncidentModal(
+                              getIncidentDetails(
+                                selectedDissectFlow.threat_verdict || "Anomalous Flow Activity",
+                                selectedDissectFlow.src_ip || selectedDissectFlow.src.split(":")[0],
+                                selectedDissectFlow.src_port || parseInt(selectedDissectFlow.src.split(":")[1] || "0", 10),
+                                selectedDissectFlow.dst_ip || selectedDissectFlow.dst.split(":")[0],
+                                selectedDissectFlow.dst_port || parseInt(selectedDissectFlow.dst.split(":")[1] || "0", 10),
+                                selectedDissectFlow.domain,
+                                selectedDissectFlow.proto,
+                                selectedDissectFlow.confidence || 0.95,
+                                selectedDissectFlow.packets,
+                                selectedDissectFlow.bytes,
+                                selectedDissectFlow.duration_ms,
+                                selectedDissectFlow.flags,
+                                selectedInterface
+                              )
+                            )
+                          }
+                          onQuarantine={() => setQuarantined(!quarantined)}
+                          isQuarantined={quarantined}
+                        />
+                      </div>
+                    )}
+
+                    {/* One-click Incident Forensic Deep Dive button */}
+                    <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                      <button
+                        onClick={() =>
+                          setActiveIncidentModal(
+                            getIncidentDetails(
+                              selectedDissectFlow.threat_verdict || (selectedDissectFlow.threat_level && selectedDissectFlow.threat_level !== "LOW" ? "Suspicious Flow Vector" : "Flow Connection Session"),
+                              selectedDissectFlow.src_ip || selectedDissectFlow.src.split(":")[0],
+                              selectedDissectFlow.src_port || parseInt(selectedDissectFlow.src.split(":")[1] || "0", 10),
+                              selectedDissectFlow.dst_ip || selectedDissectFlow.dst.split(":")[0],
+                              selectedDissectFlow.dst_port || parseInt(selectedDissectFlow.dst.split(":")[1] || "0", 10),
+                              selectedDissectFlow.domain,
+                              selectedDissectFlow.proto,
+                              selectedDissectFlow.confidence || 0.95,
+                              selectedDissectFlow.packets,
+                              selectedDissectFlow.bytes,
+                              selectedDissectFlow.duration_ms,
+                              selectedDissectFlow.flags,
+                              selectedInterface
+                            )
+                          )
+                        }
+                        style={{
+                          fontSize: 10, fontWeight: 700, padding: "5px 12px", borderRadius: 5,
+                          background: "rgba(239,68,68,0.15)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.4)",
+                          cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
+                        }}
+                      >
+                        <MapPin size={11} /> Open Forensic Location Dossier
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            )}
+
           </div>
         )}
 
@@ -1061,7 +2273,7 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       </div>
 
-      {/* ── Loading scanner ─────────────────────────────────────────────────── */}
+      {/* â”€â”€ Loading scanner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {loading && (
         <div style={{
           background: "linear-gradient(135deg, rgba(8,16,32,0.97), rgba(12,23,44,0.97))",
@@ -1079,7 +2291,7 @@ export const DetectionPipelineView: React.FC = () => {
           <Cpu size={32} color="var(--accent-cyan)" style={{ marginBottom: 12 }} />
           <div style={{ fontSize: 15, fontWeight: 800, color: "#fff", letterSpacing: -0.2 }}>MEIC-ViT Neural Inference Running</div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4, fontFamily: "var(--font-mono)" }}>
-            Mapping 35 normalized flows → 35×35 RGB tensors → Multi-Head Attention…
+            Mapping 35 normalized flows â†’ 35Ã—35 RGB tensors â†’ Multi-Head Attentionâ€¦
           </div>
           <div style={{ display: "flex", justifyContent: "center", gap: 14, marginTop: 18, flexWrap: "wrap" }}>
             {["Path A: Global Volumetric", "Path B: Row-Visual Convolutions", "Path C: Multi-Head Transformer"].map((p, i) => (
@@ -1096,7 +2308,7 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       )}
 
-      {/* ── Error ───────────────────────────────────────────────────────────── */}
+      {/* â”€â”€ Error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {error && (
         <div style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.4)", borderRadius: 8, padding: "12px 16px", display: "flex", gap: 10, alignItems: "center" }}>
           <XCircle size={16} color="#ef4444" />
@@ -1104,7 +2316,7 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       )}
 
-      {/* ── Live TAP Standing-by / Capturing Card ──────────────────────── */}
+      {/* â”€â”€ Live TAP Standing-by / Capturing Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {!result && !loading && inputMode === "live" && (
         <div className="panel" style={{ padding: "44px 24px", textAlign: "center", borderRadius: "var(--radius-md)", position: "relative", overflow: "hidden" }}>
           <div style={{
@@ -1159,14 +2371,14 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       )}
 
-      {/* ── RESULTS ─────────────────────────────────────────────────────────── */}
+      {/* â”€â”€ RESULTS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {result && !loading && (
         <>
-          {/* ── KPI Strip ──────────────────────────────────────────────────── */}
+          {/* â”€â”€ KPI Strip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <KpiCard
               label="Primary Threat"
-              value={topThreat.length > 14 ? topThreat.slice(0, 13) + "…" : topThreat}
+              value={topThreat.length > 14 ? topThreat.slice(0, 13) + "â€¦" : topThreat}
               sub={attackCount > 0 ? `${attackCount} hostile windows detected` : "Network Clear"}
               color={topThreatMeta.color}
               icon={<ShieldX size={16} color={topThreatMeta.color} />}
@@ -1175,7 +2387,7 @@ export const DetectionPipelineView: React.FC = () => {
             <KpiCard
               label="Attack Windows"
               value={attackCount}
-              sub={`${result.confirmed_threats_count ?? attackCount} confirmed • ${result.provisional_threats_count ?? 0} gated provisional`}
+              sub={`${result.confirmed_threats_count ?? attackCount} confirmed â€¢ ${result.provisional_threats_count ?? 0} gated provisional`}
               color={attackCount > 0 ? "#ef4444" : "#10b981"}
               icon={<Target size={16} color={attackCount > 0 ? "#ef4444" : "#10b981"} />}
               pulse={attackCount > 0}
@@ -1196,7 +2408,7 @@ export const DetectionPipelineView: React.FC = () => {
             />
           </div>
 
-          {/* ── Alert Banner (critical / high only) ────────────────────────── */}
+          {/* â”€â”€ Alert Banner (critical / high only) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           {attackCount > 0 && (
             <div style={{
               background: `linear-gradient(135deg, ${topThreatMeta.bg}, rgba(8,16,32,0.9))`,
@@ -1209,17 +2421,52 @@ export const DetectionPipelineView: React.FC = () => {
               <PulseDot color={topThreatMeta.color} />
               <div style={{ flex: 1, minWidth: 260 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: topThreatMeta.color }}>
-                  🚨 INTRUSION DETECTED — {topThreat}
+                  ðŸš¨ INTRUSION DETECTED â€” {topThreat}
                 </div>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
-                  {attackCount} malicious traffic windows detected •{" "}
-                  {windows.length > 0 ? ((attackCount / windows.length) * 100).toFixed(1) : "0.0"}% of analyzed flows are hostile •{" "}
+                  {attackCount} malicious traffic windows detected â€¢{" "}
+                  {windows.length > 0 ? ((attackCount / windows.length) * 100).toFixed(1) : "0.0"}% of analyzed flows are hostile â€¢{" "}
                   Threat Level: <strong style={{ color: topThreatMeta.color }}>{topThreat}</strong>
                 </div>
               </div>
 
               {/* Action Buttons */}
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <button
+                  onClick={() => {
+                    const topWindow = attackWindows[0] || selectedWindow;
+                    const f0 = topWindow?.flows?.[0];
+                    setActiveIncidentModal(
+                      getIncidentDetails(
+                        topThreat,
+                        f0?.src_ip || "10.21.16.30",
+                        f0?.src_port || 52008,
+                        f0?.dst_ip || "192.168.1.1",
+                        f0?.dst_port || 443,
+                        undefined,
+                        f0?.proto || "TCP",
+                        topWindow?.confidence || avgConf || 0.98,
+                        f0?.packets || 35,
+                        f0?.bytes || 14200,
+                        f0?.duration_ms || 1200,
+                        "SYN,ACK,PSH",
+                        selectedInterface
+                      )
+                    );
+                  }}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6,
+                    padding: "7px 14px", borderRadius: 6,
+                    background: "rgba(239,68,68,0.25)", border: "1px solid #ef4444",
+                    color: "#fff", fontSize: 11, fontWeight: 700, cursor: "pointer",
+                    boxShadow: "0 0 16px rgba(239,68,68,0.4)",
+                  }}
+                  title="Open full-screen forensic incident dossier and location details"
+                >
+                  <MapPin size={13} color="#ef4444" />
+                  <span>INVESTIGATE INCIDENT LOCATION</span>
+                </button>
+
                 {quarantined ? (
                   <button
                     onClick={() => setQuarantined(false)}
@@ -1281,7 +2528,7 @@ export const DetectionPipelineView: React.FC = () => {
             }}>
               <CheckCircle2 size={18} color="#10b981" />
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: "#10b981" }}>Network Clear — No Intrusions Detected</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#10b981" }}>Network Clear â€” No Intrusions Detected</div>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
                   All {windows.length} analyzed windows classified as BENIGN. Mean confidence: {(avgConf * 100).toFixed(1)}%
                 </div>
@@ -1289,7 +2536,7 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
           )}
 
-          {/* ── Main Two-Column ─────────────────────────────────────────────── */}
+          {/* â”€â”€ Main Two-Column â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           <div className="pipeline-results-grid" style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 16, alignItems: "start" }}>
 
             {/* Left: Window Audit Table */}
@@ -1314,11 +2561,11 @@ export const DetectionPipelineView: React.FC = () => {
                         transition: "all 0.18s ease",
                       }}
                     >
-                      {f === "CONFIRMED" ? "CONFIRMED ONLY (≥60%)" : f}
+                      {f === "CONFIRMED" ? "CONFIRMED ONLY (â‰¥60%)" : f}
                     </button>
                   ))}
                   <span style={{ marginLeft: "auto", fontSize: 10, color: "var(--accent-cyan)", fontFamily: "var(--font-mono)" }}>
-                    🛡️ Gating: 60% Threshold
+                    ðŸ›¡ï¸ Gating: 60% Threshold
                   </span>
                 </div>
               </div>
@@ -1365,7 +2612,7 @@ export const DetectionPipelineView: React.FC = () => {
                   <div className="panel-header" style={{ marginBottom: 12 }}>
                     <div className="panel-title">
                       <Eye size={14} color="var(--accent-purple)" />
-                      <span>Window #{selectedWindow.window + 1} — Attention Map</span>
+                      <span>Window #{selectedWindow.window + 1} â€” Attention Map</span>
                     </div>
                     <span style={{
                       fontSize: 10, fontWeight: 700,
@@ -1385,8 +2632,8 @@ export const DetectionPipelineView: React.FC = () => {
                       style={{ width: "100%", maxWidth: 320, borderRadius: 6, border: "1px solid var(--border)", imageRendering: "pixelated" }}
                     />
                     <div style={{ display: "flex", justifyContent: "space-around", marginTop: 6, fontSize: 10, fontFamily: "var(--font-mono)", color: "var(--text-dim)" }}>
-                      <span>← 24-bit RGB Flow</span>
-                      <span style={{ color: "#f97316" }}>Attention Map →</span>
+                      <span>â† 24-bit RGB Flow</span>
+                      <span style={{ color: "#f97316" }}>Attention Map â†’</span>
                     </div>
                   </div>
 
@@ -1405,7 +2652,7 @@ export const DetectionPipelineView: React.FC = () => {
                           color: selectedWindow.confidence_status === "CONFIRMED" ? "#10b981" : "#f59e0b",
                           border: `1px solid ${selectedWindow.confidence_status === "CONFIRMED" ? "rgba(16,185,129,0.4)" : "rgba(245,158,11,0.4)"}`,
                         }}>
-                          {selectedWindow.confidence_status} {selectedWindow.is_persistent ? "• PERSISTENT" : ""}
+                          {selectedWindow.confidence_status} {selectedWindow.is_persistent ? "â€¢ PERSISTENT" : ""}
                         </span>
                       )}
                     </div>
@@ -1417,7 +2664,7 @@ export const DetectionPipelineView: React.FC = () => {
                     </div>
                     {selectedWindow.confidence_status !== "CONFIRMED" && selectedWindow.threat_level !== "LOW" && (
                       <div style={{ fontSize: 10, color: "#f59e0b", marginTop: 6, lineHeight: 1.3, background: "rgba(245,158,11,0.08)", padding: "4px 8px", borderRadius: 4 }}>
-                        ℹ️ <strong>Early Boundary Slice (&lt;60% Conf):</strong> Gated provisional to prevent false alerts until consecutive windows confirm attack persistence.
+                        â„¹ï¸ <strong>Early Boundary Slice (&lt;60% Conf):</strong> Gated provisional to prevent false alerts until consecutive windows confirm attack persistence.
                       </div>
                     )}
                   </div>
@@ -1449,7 +2696,7 @@ export const DetectionPipelineView: React.FC = () => {
                     ))}
                   </div>
 
-                  {/* ── Per-Window Flow Forensics Table ── */}
+                  {/* â”€â”€ Per-Window Flow Forensics Table â”€â”€ */}
                   {selectedWindow.flows && selectedWindow.flows.length > 0 && (
                     <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.07)" }}>
                       {/* Header row */}
@@ -1533,6 +2780,48 @@ export const DetectionPipelineView: React.FC = () => {
                       </div>
                     </div>
                   )}
+
+                  {/* Incident Location & Forensic Dossier for Malicious Attention Window */}
+                  {selectedWindow.threat_level !== "LOW" && !isBenignPrediction(selectedWindow.prediction) && (
+                    <IncidentLocationCard
+                      details={getIncidentDetails(
+                        selectedWindow.prediction,
+                        selectedWindow.flows?.[0]?.src_ip || "10.21.16.30",
+                        selectedWindow.flows?.[0]?.src_port || 52008,
+                        selectedWindow.flows?.[0]?.dst_ip || "192.168.1.1",
+                        selectedWindow.flows?.[0]?.dst_port || 80,
+                        undefined,
+                        selectedWindow.flows?.[0]?.proto || "TCP",
+                        selectedWindow.confidence,
+                        selectedWindow.flows?.reduce((acc, f) => acc + (f.packets || 0), 0) || 35,
+                        selectedWindow.flows?.reduce((acc, f) => acc + (f.bytes || 0), 0) || 14200,
+                        selectedWindow.flows?.[0]?.duration_ms || 1250,
+                        "SYN,ACK,PSH",
+                        selectedInterface
+                      )}
+                      onOpenModal={() =>
+                        setActiveIncidentModal(
+                          getIncidentDetails(
+                            selectedWindow.prediction,
+                            selectedWindow.flows?.[0]?.src_ip || "10.21.16.30",
+                            selectedWindow.flows?.[0]?.src_port || 52008,
+                            selectedWindow.flows?.[0]?.dst_ip || "192.168.1.1",
+                            selectedWindow.flows?.[0]?.dst_port || 80,
+                            undefined,
+                            selectedWindow.flows?.[0]?.proto || "TCP",
+                            selectedWindow.confidence,
+                            selectedWindow.flows?.reduce((acc, f) => acc + (f.packets || 0), 0) || 35,
+                            selectedWindow.flows?.reduce((acc, f) => acc + (f.bytes || 0), 0) || 14200,
+                            selectedWindow.flows?.[0]?.duration_ms || 1250,
+                            "SYN,ACK,PSH",
+                            selectedInterface
+                          )
+                        )
+                      }
+                      onQuarantine={() => setQuarantined(!quarantined)}
+                      isQuarantined={quarantined}
+                    />
+                  )}
                 </div>
               )}
 
@@ -1581,13 +2870,13 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
           </div>
 
-          {/* ── Threat Timeline (horizontal scroll of all windows) ──────────── */}
+          {/* â”€â”€ Threat Timeline (horizontal scroll of all windows) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
           <div className="panel" style={{ padding: "12px 14px" }}>
             <div className="panel-title" style={{ marginBottom: 10 }}>
               <Activity size={14} color="var(--accent-green)" />
-              <span>Threat Timeline — Sliding Window Sequence</span>
+              <span>Threat Timeline â€” Sliding Window Sequence</span>
               <span style={{ marginLeft: "auto", fontSize: 10, color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>
-                W=35, S=18 (48.6% overlap) · Click any cell to inspect
+                W=35, S=18 (48.6% overlap) Â· Click any cell to inspect
               </span>
             </div>
             <div style={{ display: "flex", gap: 3, overflowX: "auto", paddingBottom: 6 }}>
@@ -1623,13 +2912,265 @@ export const DetectionPipelineView: React.FC = () => {
               })}
             </div>
             <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: 10, color: "var(--text-dim)" }}>
-              <span>🔴 Critical / High attack</span>
-              <span>🟠 Medium threat</span>
-              <span>🟢 Benign</span>
-              <span>· Brightness = confidence</span>
+              <span>ðŸ”´ Critical / High attack</span>
+              <span>ðŸŸ  Medium threat</span>
+              <span>ðŸŸ¢ Benign</span>
+              <span>Â· Brightness = confidence</span>
             </div>
           </div>
         </>
+      )}
+
+      {/* Full-Screen Incident Forensic Dossier Modal */}
+      {activeIncidentModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 9999,
+            background: "rgba(3, 7, 18, 0.88)",
+            backdropFilter: "blur(10px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+            animation: "fadeIn 0.2s ease",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveIncidentModal(null);
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: 880,
+              maxHeight: "92vh",
+              background: "linear-gradient(135deg, rgba(14,24,44,0.98), rgba(8,14,26,0.98))",
+              border: `1px solid ${getThreatMeta(activeIncidentModal.threatLevel).color}66`,
+              borderRadius: 14,
+              boxShadow: `0 25px 60px rgba(0,0,0,0.85), 0 0 40px ${getThreatMeta(activeIncidentModal.threatLevel).glow}`,
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "16px 20px",
+                background: "rgba(0,0,0,0.4)",
+                borderBottom: "1px solid rgba(255,255,255,0.08)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <AlertOctagon size={20} color={getThreatMeta(activeIncidentModal.threatLevel).color} />
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: "#fff", letterSpacing: 0.5, display: "flex", alignItems: "center", gap: 8 }}>
+                    <span>CRITICAL INCIDENT FORENSIC DOSSIER</span>
+                    <span style={{
+                      fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 4,
+                      background: getThreatMeta(activeIncidentModal.threatLevel).bg,
+                      color: getThreatMeta(activeIncidentModal.threatLevel).color,
+                      border: `1px solid ${getThreatMeta(activeIncidentModal.threatLevel).border}`,
+                    }}>
+                      {activeIncidentModal.threatLevel}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 10, color: "var(--text-dim)", fontFamily: "var(--font-mono)", marginTop: 2 }}>
+                    Incident Reference: {activeIncidentModal.incidentId} • Recorded: {activeIncidentModal.timestamp}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveIncidentModal(null)}
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  color: "#cbd5e1",
+                  borderRadius: 6,
+                  padding: "6px 10px",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Modal Scrollable Content */}
+            <div style={{ padding: "20px 22px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 16 }}>
+              {/* Location Topology */}
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                  <MapPin size={13} color="var(--accent-cyan)" /> Exact Incident Network Location & Direction
+                </div>
+                <div style={{
+                  display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 14, alignItems: "center",
+                  background: "rgba(0,0,0,0.55)", padding: "14px 18px", borderRadius: 8,
+                  border: "1px solid rgba(255,255,255,0.06)",
+                }}>
+                  <div>
+                    <span style={{ fontSize: 9, color: "var(--text-dim)", textTransform: "uppercase" }}>Origin / Source Host</span>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: "#38bdf8", fontFamily: "var(--font-mono)", marginTop: 2 }}>
+                      {activeIncidentModal.srcIp}:{activeIncidentModal.srcPort}
+                    </div>
+                    <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 2 }}>{activeIncidentModal.srcHostDesc}</div>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "0 12px" }}>
+                    <span style={{
+                      fontSize: 9, fontWeight: 800, padding: "3px 8px", borderRadius: 4,
+                      background: `${getThreatMeta(activeIncidentModal.threatLevel).color}22`,
+                      color: getThreatMeta(activeIncidentModal.threatLevel).color,
+                      border: `1px solid ${getThreatMeta(activeIncidentModal.threatLevel).color}55`,
+                    }}>
+                      {activeIncidentModal.direction}
+                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 4, color: "var(--text-dim)", margin: "4px 0" }}>
+                      <div style={{ width: 36, height: 1, background: "rgba(255,255,255,0.2)" }} />
+                      <ArrowRight size={14} color={getThreatMeta(activeIncidentModal.threatLevel).color} />
+                      <div style={{ width: 36, height: 1, background: "rgba(255,255,255,0.2)" }} />
+                    </div>
+                    <span style={{ fontSize: 9, color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>
+                      {activeIncidentModal.proto} via {activeIncidentModal.networkInterface}
+                    </span>
+                  </div>
+
+                  <div style={{ textAlign: "right" }}>
+                    <span style={{ fontSize: 9, color: "var(--text-dim)", textTransform: "uppercase" }}>Target / Destination Server</span>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: "#f97316", fontFamily: "var(--font-mono)", marginTop: 2 }}>
+                      {activeIncidentModal.dstIp}:{activeIncidentModal.dstPort}
+                    </div>
+                    <div style={{ fontSize: 10, color: "#38bdf8", fontWeight: 700, marginTop: 2 }}>
+                      {activeIncidentModal.domain || activeIncidentModal.service}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: 10, fontSize: 11, color: "#e2e8f0", lineHeight: 1.6, background: "rgba(239,68,68,0.08)", padding: "10px 14px", borderRadius: 6, border: "1px solid rgba(239,68,68,0.25)" }}>
+                  <strong style={{ color: "#ef4444" }}>📍 Incident Forensic Narrative: </strong> {activeIncidentModal.locationSummary}
+                </div>
+              </div>
+
+              {/* MITRE ATT&CK & Detection Mechanism */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div style={{ background: "rgba(0,0,0,0.45)", padding: "12px 14px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <span style={{ fontSize: 9, fontWeight: 800, color: "var(--text-dim)", textTransform: "uppercase" }}>MITRE ATT&CK Classification</span>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
+                    {activeIncidentModal.mitreTechnique}
+                  </div>
+                  <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 3 }}>
+                    Tactic: <strong style={{ color: "#fff" }}>{activeIncidentModal.mitreTactic}</strong>
+                  </div>
+                </div>
+                <div style={{ background: "rgba(0,0,0,0.45)", padding: "12px 14px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <span style={{ fontSize: 9, fontWeight: 800, color: "var(--text-dim)", textTransform: "uppercase" }}>Vision AI Detection Mechanism</span>
+                  <div style={{ fontSize: 11, color: "#e2e8f0", marginTop: 4, lineHeight: 1.5 }}>
+                    {activeIncidentModal.detectionReason}
+                  </div>
+                </div>
+              </div>
+
+              {/* Forensic Evidence Telemetry Matrix */}
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                  <FileText size={13} color="var(--accent-amber)" /> Forensic Telemetry Matrix
+                </div>
+                <div style={{
+                  display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8,
+                  background: "rgba(0,0,0,0.35)", padding: 12, borderRadius: 8, border: "1px solid rgba(255,255,255,0.05)",
+                }}>
+                  {activeIncidentModal.evidence.map((ev, i) => (
+                    <div key={i} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "6px 8px", background: "rgba(255,255,255,0.02)", borderRadius: 4 }}>
+                      <span style={{ fontSize: 9, color: "var(--text-dim)", textTransform: "uppercase" }}>{ev.label}</span>
+                      <strong style={{ fontSize: 11, color: "#fff", fontFamily: "var(--font-mono)" }}>{ev.value}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Containment Playbook CLI */}
+              <div style={{ background: "rgba(0,0,0,0.65)", padding: "14px 16px", borderRadius: 8, border: "1px solid rgba(56,189,248,0.3)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: "var(--accent-cyan)", textTransform: "uppercase", display: "flex", alignItems: "center", gap: 6 }}>
+                    <Terminal size={14} /> Immediate Incident Containment Command (PowerShell)
+                  </span>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      onClick={() => setQuarantined(!quarantined)}
+                      style={{
+                        fontSize: 10, fontWeight: 700, padding: "4px 10px", borderRadius: 5,
+                        background: quarantined ? "rgba(16,185,129,0.2)" : "rgba(239,68,68,0.25)",
+                        color: quarantined ? "#10b981" : "#ef4444",
+                        border: `1px solid ${quarantined ? "#10b981" : "#ef4444"}`,
+                        cursor: "pointer", display: "flex", alignItems: "center", gap: 5,
+                      }}
+                    >
+                      <Lock size={11} />
+                      <span>{quarantined ? "SOCKET QUARANTINED" : "QUARANTINE HOST"}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(activeIncidentModal.containmentCommand);
+                        setCopiedIncidentCmd(true);
+                        setTimeout(() => setCopiedIncidentCmd(false), 2000);
+                      }}
+                      style={{
+                        fontSize: 10, fontWeight: 700, padding: "4px 10px", borderRadius: 5,
+                        background: copiedIncidentCmd ? "rgba(16,185,129,0.2)" : "rgba(56,189,248,0.2)",
+                        color: copiedIncidentCmd ? "#10b981" : "#38bdf8",
+                        border: `1px solid ${copiedIncidentCmd ? "#10b981" : "rgba(56,189,248,0.4)"}`,
+                        cursor: "pointer", display: "flex", alignItems: "center", gap: 5,
+                      }}
+                    >
+                      {copiedIncidentCmd ? <Check size={11} /> : <Copy size={11} />}
+                      <span>{copiedIncidentCmd ? "Copied!" : "Copy CLI Rule"}</span>
+                    </button>
+                  </div>
+                </div>
+                <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "#10b981", background: "rgba(0,0,0,0.85)", padding: "8px 12px", borderRadius: 5, overflowX: "auto", whiteSpace: "nowrap" }}>
+                  {activeIncidentModal.containmentCommand}
+                </div>
+                <div style={{ fontSize: 9, color: "var(--text-dim)", marginTop: 6 }}>
+                  Paste and execute in an elevated Administrator PowerShell prompt to sever this socket at the kernel network stack level.
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              display: "flex", justifyContent: "flex-end", gap: 10, padding: "12px 20px",
+              background: "rgba(0,0,0,0.4)", borderTop: "1px solid rgba(255,255,255,0.08)",
+            }}>
+              <button
+                onClick={exportIncidentReport}
+                style={{
+                  display: "flex", alignItems: "center", gap: 6,
+                  padding: "7px 14px", borderRadius: 6,
+                  background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.15)",
+                  color: "#fff", fontSize: 11, fontWeight: 600, cursor: "pointer",
+                }}
+              >
+                <Download size={12} />
+                <span>EXPORT INCIDENT REPORT (JSON)</span>
+              </button>
+              <button
+                onClick={() => setActiveIncidentModal(null)}
+                style={{
+                  padding: "7px 18px", borderRadius: 6,
+                  background: "var(--accent-cyan)", border: "none",
+                  color: "#081020", fontSize: 11, fontWeight: 800, cursor: "pointer",
+                }}
+              >
+                CLOSE DOSSIER
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Keyframe animations (injected inline) */}

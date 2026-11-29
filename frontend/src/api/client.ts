@@ -226,6 +226,74 @@ export interface BenchmarkResult {
   model_architecture: string;
 }
 
+export interface FlowTelemetryRecord {
+  timestamp?: string;
+  src_ip?: string;
+  src_port?: number;
+  dst_ip?: string;
+  dst_port?: number;
+  src: string;
+  dst: string;
+  proto: string;
+  service?: string;
+  flags?: string;
+  packets: number;
+  bytes: number;
+  duration_ms: number;
+  flow_bytes_s?: number;
+  domain?: string;
+  friendly?: string;
+  activity?: string;
+  threat_verdict?: string;
+  threat_level?: string;
+  confidence?: number;
+}
+
+export interface DomainActivityRecord {
+  id: string;
+  timestamp: string;
+  domain: string;
+  friendly_name: string;
+  activity: string;
+  src: string;
+  dst: string;
+  src_ip: string;
+  dst_ip: string;
+  src_port: number;
+  dst_port: number;
+  proto: string;
+  service: string;
+  packets: number;
+  bytes: number;
+  duration_ms: number;
+  threat_verdict: string;
+  threat_level: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | string;
+  confidence: number;
+  is_attack: boolean;
+}
+
+/** One row in the Wireshark-style DNS activity log */
+export interface DnsLogEntry {
+  id: number;
+  timestamp: string;
+  event_type: "DNS_QUERY" | "DNS_RESPONSE" | "TLS_SNI" | "HTTP_HOST" | string;
+  proto: string;
+  src_ip: string;
+  src_port: number;
+  dst_ip: string;
+  dst_port: number;
+  domain: string;
+  resolved_ip: string;
+  query_type: string;        // A | AAAA | CNAME | PTR | SNI | HTTP
+  friendly_name: string;
+  activity: string;
+  info: string;              // human-readable summary like Wireshark's Info column
+  threat_verdict: string;
+  threat_level: string;
+  confidence: number;
+  is_attack: boolean;
+}
+
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { "Content-Type": "application/json" },
@@ -332,17 +400,25 @@ export const API = {
       windows_processed: number;
       pending_flows_in_buffer: number;
       recent_events_count: number;
-      recent_flows?: Array<{
-        src: string;
-        dst: string;
-        proto: string;
-        packets: number;
-        bytes: number;
-        duration_ms: number;
-      }>;
+      recent_flows?: FlowTelemetryRecord[];
+      domain_activities?: DomainActivityRecord[];
+      dns_log?: DnsLogEntry[];
+      latest_threat?: {
+        prediction: string;
+        threat_level: string;
+        confidence: number;
+      };
       current_result?: AnalysisResult;
       error: string | null;
     }>("/api/live/status"),
+
+  getLiveDomainActivities: (limit = 50) =>
+    api<{ activities: DomainActivityRecord[] }>(`/api/live/domain-activities?limit=${limit}`),
+
+  getLiveDnsLog: (limit = 200) =>
+    api<{ dns_log: DnsLogEntry[] }>(`/api/live/dns-log?limit=${limit}`),
+
+  downloadPcapUrl: `${BASE}/api/live/download-pcap`,
 
   getLiveEvents: (limit = 20) =>
     api<{

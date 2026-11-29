@@ -1267,10 +1267,39 @@ def get_live_status():
     """Reports status, packet counters, and queue length."""
     return sanitize_floats(LIVE_ENGINE.get_status())
 
+@app.get("/api/live/download-pcap")
+def download_live_pcap():
+    """Generates and downloads a genuine .pcap capture file openable directly in Wireshark."""
+    pcap_bytes = LIVE_ENGINE.export_pcap_bytes()
+    return StreamingResponse(
+        io.BytesIO(pcap_bytes),
+        media_type="application/vnd.tcpdump.pcap",
+        headers={
+            "Content-Disposition": f"attachment; filename=unisecure_live_{int(time.time())}.pcap",
+            "Cache-Control": "no-cache",
+        }
+    )
+
 @app.get("/api/live/events")
 def get_live_events(limit: int = 20):
     """Retrieves recent real-time flow window inference results."""
     return {"events": LIVE_ENGINE.get_recent_events(limit=limit)}
+
+@app.get("/api/live/domain-activities")
+def get_live_domain_activities(limit: int = 50):
+    """Retrieves recent visited websites, search activity, and MEIC-ViT threat verdicts."""
+    return {"activities": LIVE_ENGINE.get_recent_domain_activities(limit=limit)}
+
+@app.get("/api/live/dns-log")
+def get_live_dns_log(limit: int = 200):
+    """
+    Wireshark-style persistent DNS activity log.
+    Returns every DNS query, DNS response, TLS SNI handshake, and HTTP Host header
+    captured since the session started — newest first.
+    Each row: timestamp, event_type, src_ip:port, dst_ip:port, domain, resolved_ip,
+              query_type (A/AAAA/SNI/HTTP), friendly_name, activity, AI threat verdict.
+    """
+    return {"dns_log": LIVE_ENGINE.get_dns_log(limit=limit)}
 
 class LiveInjectRequest(BaseModel):
     attack_type: str = "PortScan Probe"

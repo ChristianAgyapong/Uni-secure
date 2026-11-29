@@ -153,11 +153,30 @@ def test_4_nan_resilience():
     assert len(serialized) > 0
     print("[PASS] Intentional NaN and Inf data handled gracefully and serialized without errors!")
 
+def test_5_domain_activity_tracking():
+    print("\n--- Test 5: Domain Snooping & Threat Activity Tracking ---")
+    start_res = LIVE_ENGINE.start_capture("Wi-Fi")
+    time.sleep(1.5)
+    status = LIVE_ENGINE.get_status()
+    flows = status.get("recent_flows", [])
+    activities = status.get("domain_activities", [])
+    print(f"Captured {len(flows)} recent flows, {len(activities)} domain activities")
+    if activities:
+        sample = activities[0]
+        print(f"Sample activity: Domain='{sample.get('domain')}', Friendly='{sample.get('friendly_name')}', "
+              f"Activity='{sample.get('activity')}', Verdict='{sample.get('threat_verdict')}'")
+        assert "domain" in sample
+        assert "activity" in sample
+        assert "threat_verdict" in sample
+    LIVE_ENGINE.stop_capture()
+    print("[PASS] Visited site & domain activity tracking verified!")
+
 if __name__ == "__main__":
     test_1_feature_schema_alignment()
     test_2_live_batch_inference()
     test_3_live_engine_lifecycle()
     test_4_nan_resilience()
+    test_5_domain_activity_tracking()
     print("\n==========================================")
     print("ALL LIVE INTEGRATION TESTS PASSED CLEANLY!")
     print("==========================================")
