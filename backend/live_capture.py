@@ -12,7 +12,7 @@ import queue
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Tuple, Any
 
-# Scapy imports
+# Scapy import
 try:
     from scapy.all import sniff, IP, IPv6, TCP, UDP, ICMP, conf
     from scapy.arch.windows import get_windows_if_list
