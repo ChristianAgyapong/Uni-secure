@@ -5,15 +5,6 @@ bidirectional flows, computes 35 CICFlowMeter-compatible features, and
 publishes completed flow windows for real-time model inference.
 """
 
-import io
-import os
-import re
-import hmac
-import hashlib
-import socket
-import struct
-import subprocess
-import ctypes
 import time
 import math
 import threading
@@ -21,13 +12,6 @@ import queue
 from datetime import datetime
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Tuple, Any
-
-try:
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    CRYPTO_AVAILABLE = True
-except Exception:
-    CRYPTO_AVAILABLE = False
 
 # Scapy imports
 try:
