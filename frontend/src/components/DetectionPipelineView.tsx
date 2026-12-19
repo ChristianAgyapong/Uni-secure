@@ -557,19 +557,21 @@ export const DetectionPipelineView: React.FC = () => {
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
 
   // Live capture state
-  const [liveInterfaces, setLiveInterfaces] = useState<Array<{ id: string; name: string; description: string; ips: string[]; is_wifi?: boolean; is_ethernet?: boolean }>>([]);
+  const [liveInterfaces, setLiveInterfaces] = useState<Array<{ id: string; name: string; description: string; ips: string[]; is_wifi?: boolean; is_ethernet?: boolean; is_virtual?: boolean; is_default_route?: boolean; has_valid_ipv4?: boolean }>>([]);
   const [selectedInterface, setSelectedInterface] = useState("Wi-Fi");
   const [liveStatus, setLiveStatus] = useState<"STOPPED" | "RUNNING" | "RUNNING_SIMULATED" | "ERROR">("STOPPED");
+  const [liveCaptureMode, setLiveCaptureMode] = useState<string>("STOPPED");
   const [liveStats, setLiveStats] = useState({ packets: 0, flows: 0, windows: 0, error: "" as string | null });
   const [recentFlows, setRecentFlows] = useState<FlowTelemetryRecord[]>([]);
   const [domainActivities, setDomainActivities] = useState<DomainActivityRecord[]>([]);
   const [liveViewTab, setLiveViewTab] = useState<"domains" | "dissector">("domains");
+  const [domainsSubTab, setDomainsSubTab] = useState<"dns" | "sites">("dns");
   const [selectedDomainItem, setSelectedDomainItem] = useState<DomainActivityRecord | null>(null);
   const [domainSearchFilter, setDomainSearchFilter] = useState("");
   const [domainCategoryFilter, setDomainCategoryFilter] = useState<"ALL" | "THREATS" | "WEB" | "SEARCH" | "CAMPUS">("ALL");
   const [dnsLog, setDnsLog] = useState<DnsLogEntry[]>([]);
   const [dnsSearchFilter, setDnsSearchFilter] = useState("");
-  const [dnsTypeFilter, setDnsTypeFilter] = useState<"ALL" | "DNS_QUERY" | "DNS_RESPONSE" | "TLS_SNI" | "HTTP_HOST">("ALL");
+  const [dnsTypeFilter, setDnsTypeFilter] = useState<"ALL" | "DNS_QUERY" | "DNS_RESPONSE" | "TLS_SNI" | "QUIC_SNI" | "HTTP_HOST">("ALL");
   const [selectedDnsRow, setSelectedDnsRow] = useState<DnsLogEntry | null>(null);
   const [flowSearchFilter, setFlowSearchFilter] = useState("");
   const [flowProtoFilter, setFlowProtoFilter] = useState<"ALL" | "TCP" | "UDP" | "DNS" | "ICMP">("ALL");
@@ -584,60 +586,84 @@ export const DetectionPipelineView: React.FC = () => {
   const [quarantined, setQuarantined] = useState(false);
 
   const scanRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const liveSessionIdRef = useRef<string>("");
 
-  /* Fetch live network interfaces and synchronize status on mount */
-  useEffect(() => {
+  const refreshLiveInterfaces = (preserveSelection = true) => {
     API.getLiveInterfaces()
       .then((res) => {
         if (res.interfaces && res.interfaces.length > 0) {
           setLiveInterfaces(res.interfaces);
-          // Prefer active adapter with a real valid IP (not link-local 169.254.x.x)
-          const activeWithIp = res.interfaces.find(
-            (i) =>
-              i.ips &&
-              i.ips.some(
-                (ip) =>
-                  !ip.startsWith("169.254") &&
-                  !ip.startsWith("fe80") &&
-                  ip !== "::1" &&
-                  ip !== "127.0.0.1"
-              )
-          );
+          const hasValidIp = (ips: string[]) =>
+            ips &&
+            ips.some(
+              (ip) =>
+                !ip.startsWith("169.254") &&
+                !ip.startsWith("fe80") &&
+                ip !== "::1" &&
+                ip !== "127.0.0.1" &&
+                !ip.startsWith("192.168.56.")
+            );
           const preferred =
-            activeWithIp ||
+            res.interfaces.find((i) => i.is_default_route) ||
+            res.interfaces.find((i) => !i.is_virtual && i.is_wifi && hasValidIp(i.ips)) ||
+            res.interfaces.find((i) => !i.is_virtual && i.is_ethernet && hasValidIp(i.ips)) ||
+            res.interfaces.find((i) => !i.is_virtual && hasValidIp(i.ips)) ||
             res.interfaces.find((i) => i.is_wifi) ||
-            res.interfaces.find((i) => i.is_ethernet) ||
             res.interfaces[0];
-          setSelectedInterface(preferred.name);
+          if (!preserveSelection || !res.interfaces.some((i) => i.name === selectedInterface)) {
+            setSelectedInterface(preferred.name);
+          } else {
+            // Even on mount, auto-upgrade from VirtualBox/disconnected to active default route
+            const currentObj = res.interfaces.find((i) => i.name === selectedInterface);
+            if (!currentObj || currentObj.is_virtual || (!currentObj.is_default_route && preferred.is_default_route)) {
+              setSelectedInterface(preferred.name);
+            }
+          }
         }
       })
       .catch(() => {});
+  };
+
+  /* Fetch live network interfaces and synchronize status on mount */
+  useEffect(() => {
+    refreshLiveInterfaces(false);
 
     // Synchronize current live capture status from backend
     API.getLiveStatus()
       .then((st) => {
+        if (st.session_id) liveSessionIdRef.current = st.session_id;
         setLiveStatus(st.status);
+        setLiveCaptureMode(st.capture_mode || st.status);
         setLiveStats({
           packets: st.packets_captured,
           flows: st.flows_completed,
           windows: st.windows_processed,
           error: st.error,
         });
-        if (st.recent_flows && st.recent_flows.length > 0) {
-          setRecentFlows(st.recent_flows);
-        }
-        if (st.domain_activities && st.domain_activities.length > 0) {
-          setDomainActivities(st.domain_activities);
-        }
-        if (st.dns_log && st.dns_log.length > 0) {
-          setDnsLog(st.dns_log);
-        }
-        // If capture was already running in background, keep user on live tab
+
+        // On refresh, only re-attach live telemetry if a live session is actively running;
+        // otherwise keep live tables clean instead of loading an old stopped session.
         if (st.status === "RUNNING" || st.status === "RUNNING_SIMULATED") {
           setInputMode("live");
+          setRecentFlows(st.recent_flows ?? []);
+          setDomainActivities(st.domain_activities ?? []);
+          setDnsLog(st.dns_log ?? []);
+          if (st.current_result && st.current_result.windows && st.current_result.windows.length > 0) {
+            const wins = st.current_result.windows;
+            setResult(st.current_result);
+            setSelectedWindow(wins[wins.length - 1]);
+          } else {
+            setResult(null);
+            setSelectedWindow(null);
+          }
+        } else {
+          // Only run default preset when no live capture is actively running
+          runPreset("DDoS Attack Sample");
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        runPreset("DDoS Attack Sample");
+      });
   }, []);
 
   /* Poll live status & events when active */
@@ -647,21 +673,27 @@ export const DetectionPipelineView: React.FC = () => {
       timer = setInterval(async () => {
         try {
           const st = await API.getLiveStatus();
+          const sessionChanged = Boolean(st.session_id && st.session_id !== liveSessionIdRef.current);
+          if (sessionChanged && st.session_id) {
+            liveSessionIdRef.current = st.session_id;
+          }
           setLiveStatus(st.status);
+          setLiveCaptureMode(st.capture_mode || st.status);
           setLiveStats({
             packets: st.packets_captured,
             flows: st.flows_completed,
             windows: st.windows_processed,
             error: st.error,
           });
-          if (st.recent_flows && st.recent_flows.length > 0) {
+          if (st.recent_flows) {
             setRecentFlows(st.recent_flows);
           }
-          if (st.domain_activities && st.domain_activities.length > 0) {
+          if (st.domain_activities) {
             setDomainActivities(st.domain_activities);
           }
-          if (st.dns_log && st.dns_log.length > 0) {
+          if (st.dns_log) {
             setDnsLog((prev) => {
+              if (sessionChanged) return st.dns_log!;
               const existingIds = new Set(prev.map((e) => e.id));
               const newEntries = st.dns_log!.filter((e) => !existingIds.has(e.id));
               if (newEntries.length === 0) return prev;
@@ -702,8 +734,7 @@ export const DetectionPipelineView: React.FC = () => {
     return () => { if (scanRef.current) clearInterval(scanRef.current); };
   }, [loading]);
 
-  /* Auto-run DDoS preset on mount */
-  useEffect(() => { runPreset("DDoS Attack Sample"); }, []);
+  /* Default preset is loaded conditionally above only when Live Capture is not active */
 
   /* Report critical/high/medium threats to global audio & visual emergency alarm */
   useEffect(() => {
@@ -762,6 +793,7 @@ export const DetectionPipelineView: React.FC = () => {
       try {
         const res = await API.stopLiveCapture();
         setLiveStatus("STOPPED");
+        setLiveCaptureMode("STOPPED");
         if (res.result && res.result.windows && res.result.windows.length > 0) {
           setResult(res.result);
           setSelectedWindow(res.result.windows[0]);
@@ -777,13 +809,29 @@ export const DetectionPipelineView: React.FC = () => {
       setResult(null);
       setSelectedWindow(null);
       setRecentFlows([]);
+      setDnsLog([]);
+      setDomainActivities([]);
+      setSelectedDnsRow(null);
+      setSelectedDissectFlow(null);
+      setDnsSearchFilter("");
+      setDnsTypeFilter("ALL");
+      liveSessionIdRef.current = "";
       try {
         const res = await API.startLiveCapture(selectedInterface);
+        if (res.session_id) liveSessionIdRef.current = res.session_id;
         const nextStatus =
           res.status === "STARTED" || res.status === "RUNNING" ? "RUNNING" : (res.status as any);
         setLiveStatus(nextStatus);
         const st = await API.getLiveStatus();
+        if (st.session_id) liveSessionIdRef.current = st.session_id;
         setLiveStatus(st.status);
+        setLiveCaptureMode(st.capture_mode || st.status);
+        setLiveStats({
+          packets: st.packets_captured,
+          flows: st.flows_completed,
+          windows: st.windows_processed,
+          error: st.error,
+        });
       } catch (e: any) {
         setError(`Live capture failed: ${e.message ?? "Could not reach backend"}. Is uvicorn running on port 8000?`);
       } finally {
@@ -897,19 +945,30 @@ export const DetectionPipelineView: React.FC = () => {
                   onClick={() => {
                     setInputMode(mode);
                     if (mode === "live") {
+                      refreshLiveInterfaces(true);
                       // Fetch current status and sync active state
                       API.getLiveStatus()
                         .then((st) => {
+                          if (st.session_id) liveSessionIdRef.current = st.session_id;
                           setLiveStatus(st.status);
+                          setLiveCaptureMode(st.capture_mode || st.status);
                           setLiveStats({
                             packets: st.packets_captured,
                             flows: st.flows_completed,
                             windows: st.windows_processed,
                             error: st.error,
                           });
-                          if (st.recent_flows) setRecentFlows(st.recent_flows);
-                          if (st.current_result && st.current_result.windows && st.current_result.windows.length > 0) {
-                            setResult(st.current_result);
+                          if (st.status === "RUNNING" || st.status === "RUNNING_SIMULATED") {
+                            setRecentFlows(st.recent_flows ?? []);
+                            setDomainActivities(st.domain_activities ?? []);
+                            setDnsLog(st.dns_log ?? []);
+                            if (st.current_result && st.current_result.windows && st.current_result.windows.length > 0) {
+                              setResult(st.current_result);
+                            }
+                          } else {
+                            setRecentFlows([]);
+                            setDomainActivities([]);
+                            setDnsLog([]);
                           }
                         })
                         .catch(() => {});
@@ -962,9 +1021,11 @@ export const DetectionPipelineView: React.FC = () => {
             <span>
               {inputMode === "live"
                 ? liveStatus === "RUNNING"
-                  ? "NPCAP WIRE CAPTURE ACTIVE"
+                  ? liveCaptureMode === "RAW_SOCKET"
+                    ? "RAW SOCKET WIRE CAPTURE ACTIVE"
+                    : "NPCAP WIRE CAPTURE ACTIVE"
                   : liveStatus === "RUNNING_SIMULATED"
-                  ? "LOCAL WIRE STREAMING (SIMULATED)"
+                  ? "OS SOCKET & DNS MONITOR ACTIVE"
                   : "TAP READY"
                 : "VISION TRANSFORMER IDS PIPELINE"}
             </span>
@@ -1092,9 +1153,25 @@ export const DetectionPipelineView: React.FC = () => {
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "flex", gap: 14, alignItems: "flex-end", flexWrap: "wrap" }}>
               <div style={{ flex: 1, minWidth: 260 }}>
-                <label style={{ fontSize: 10, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: 0.6 }}>
-                  Host Network Interface (Windows Npcap)
-                </label>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <label style={{ fontSize: 10, fontWeight: 700, color: "var(--text-dim)", textTransform: "uppercase", letterSpacing: 0.6 }}>
+                    Host Network Interface (Windows Npcap)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => refreshLiveInterfaces(false)}
+                    disabled={liveStatus === "RUNNING" || liveStatus === "RUNNING_SIMULATED"}
+                    style={{
+                      background: "none", border: "none", color: "var(--accent-cyan)",
+                      fontSize: 10, fontFamily: "var(--font-mono)", cursor: "pointer",
+                      display: "inline-flex", alignItems: "center", gap: 4, padding: 0,
+                      opacity: liveStatus === "RUNNING" || liveStatus === "RUNNING_SIMULATED" ? 0.4 : 0.9,
+                    }}
+                    title="Re-scan network adapters"
+                  >
+                    <RefreshCw size={10} /> Refresh Adapters
+                  </button>
+                </div>
                 <select
                   className="logs-filter-select"
                   style={{ width: "100%", marginTop: 5 }}
@@ -1105,7 +1182,8 @@ export const DetectionPipelineView: React.FC = () => {
                   {liveInterfaces.length > 0 ? (
                     liveInterfaces.map((iface) => (
                       <option key={iface.name} value={iface.name}>
-                        {iface.name} â€” {iface.description} {iface.ips && iface.ips.length > 0 ? `(${iface.ips[0]})` : ""}
+                        {iface.is_default_route ? "[ACTIVE DEFAULT] " : iface.is_virtual ? "[VIRTUAL] " : ""}
+                        {iface.name} - {iface.description} {iface.ips && iface.ips.length > 0 ? `(${iface.ips.find((ip) => !ip.startsWith("fe80") && !ip.startsWith("169.254")) || iface.ips[0]})` : ""}
                       </option>
                     ))
                   ) : (
@@ -1173,19 +1251,19 @@ export const DetectionPipelineView: React.FC = () => {
                       liveStatus === "RUNNING"
                         ? "#10b981"
                         : liveStatus === "RUNNING_SIMULATED"
-                        ? "#38bdf8"
+                        ? "#f59e0b"
                         : "var(--text-muted)",
                     background:
                       liveStatus === "RUNNING"
                         ? "rgba(16, 185, 129, 0.12)"
                         : liveStatus === "RUNNING_SIMULATED"
-                        ? "rgba(56, 189, 248, 0.12)"
+                        ? "rgba(245, 158, 11, 0.12)"
                         : "rgba(255,255,255,0.04)",
                     border: `1px solid ${
                       liveStatus === "RUNNING"
                         ? "rgba(16, 185, 129, 0.3)"
                         : liveStatus === "RUNNING_SIMULATED"
-                        ? "rgba(56, 189, 248, 0.3)"
+                        ? "rgba(245, 158, 11, 0.35)"
                         : "rgba(255,255,255,0.08)"
                     }`,
                     padding: "5px 12px",
@@ -1198,13 +1276,15 @@ export const DetectionPipelineView: React.FC = () => {
                 >
                   <span style={{
                     width: 6, height: 6, borderRadius: "50%",
-                    background: liveStatus === "RUNNING" ? "#10b981" : liveStatus === "RUNNING_SIMULATED" ? "#38bdf8" : "var(--text-muted)",
-                    boxShadow: liveStatus === "RUNNING" ? "0 0 8px #10b981" : liveStatus === "RUNNING_SIMULATED" ? "0 0 8px #38bdf8" : "none",
+                    background: liveStatus === "RUNNING" ? "#10b981" : liveStatus === "RUNNING_SIMULATED" ? "#f59e0b" : "var(--text-muted)",
+                    boxShadow: liveStatus === "RUNNING" ? "0 0 8px #10b981" : liveStatus === "RUNNING_SIMULATED" ? "0 0 8px #f59e0b" : "none",
                   }} />
                   {liveStatus === "RUNNING"
-                    ? "LIVE NPCAP ACTIVE"
+                    ? liveCaptureMode === "RAW_SOCKET"
+                      ? "RAW SOCKET ACTIVE"
+                      : "LIVE NPCAP ACTIVE"
                     : liveStatus === "RUNNING_SIMULATED"
-                    ? "SIMULATED WIRE TAP"
+                    ? "OS SOCKET MONITOR"
                     : "STANDBY"}
                 </span>
               </div>
@@ -1275,8 +1355,8 @@ export const DetectionPipelineView: React.FC = () => {
               )}
             </div>
 
-            {/* â”€â”€ Tab Switcher: Visited Sites vs Wireshark Dissector â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-            <div style={{ display: "flex", gap: 6, marginTop: 4, marginBottom: 2 }}>
+            {/* Tab Switcher: Visited Sites vs Wireshark Dissector */}
+            <div style={{ display: "flex", gap: 6, marginTop: 4, marginBottom: 2, flexWrap: "wrap", alignItems: "center" }}>
               {(["domains", "dissector"] as const).map((tab) => {
                 const active = liveViewTab === tab;
                 return (
@@ -1302,16 +1382,218 @@ export const DetectionPipelineView: React.FC = () => {
                       <span style={{
                         fontSize: 9, padding: "1px 5px", borderRadius: 999,
                         background: "rgba(56,189,248,0.2)", color: "#38bdf8",
-                      }}>{dnsLog.length || domainActivities.length}</span>
+                      }}>{dnsLog.length > 0 ? dnsLog.length : domainActivities.length}</span>
                     )}
                   </button>
                 );
               })}
+
+              {liveViewTab === "domains" && (
+                <div style={{ marginLeft: "auto", display: "flex", background: "rgba(0,0,0,0.45)", padding: 2, borderRadius: 6, border: "1px solid rgba(255,255,255,0.08)" }}>
+                  <button
+                    onClick={() => setDomainsSubTab("dns")}
+                    style={{
+                      fontSize: 10, fontWeight: 700, fontFamily: "var(--font-mono)",
+                      padding: "3px 10px", borderRadius: 4, border: "none", cursor: "pointer",
+                      background: domainsSubTab === "dns" ? "rgba(56,189,248,0.2)" : "transparent",
+                      color: domainsSubTab === "dns" ? "#38bdf8" : "var(--text-dim)",
+                    }}
+                  >
+                    DNS / SNI / QUIC ({dnsLog.length})
+                  </button>
+                  <button
+                    onClick={() => setDomainsSubTab("sites")}
+                    style={{
+                      fontSize: 10, fontWeight: 700, fontFamily: "var(--font-mono)",
+                      padding: "3px 10px", borderRadius: 4, border: "none", cursor: "pointer",
+                      background: domainsSubTab === "sites" ? "rgba(16,185,129,0.2)" : "transparent",
+                      color: domainsSubTab === "sites" ? "#10b981" : "var(--text-dim)",
+                    }}
+                  >
+                    Flow Activities ({domainActivities.length})
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* â”€â”€ Visited Sites & Domain Threat Tracker (tab: domains) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-                        {/* â”€â”€ Wireshark-Style DNS Activity Log (tab: domains) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-            {liveViewTab === "domains" && (
+            {/* Active Flow Site Connections Sub-View */}
+            {liveViewTab === "domains" && domainsSubTab === "sites" && (
+              <div style={{
+                background: "rgba(5,10,20,0.85)",
+                border: "1px solid rgba(16,185,129,0.22)",
+                borderRadius: 12, padding: "0",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+                display: "flex", flexDirection: "column",
+                fontFamily: "var(--font-mono)",
+                overflow: "hidden",
+              }}>
+                <div style={{
+                  display: "flex", justifyContent: "space-between", alignItems: "center",
+                  flexWrap: "wrap", gap: 10, padding: "10px 14px",
+                  background: "rgba(0,0,0,0.3)", borderBottom: "1px solid rgba(16,185,129,0.12)",
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <Globe size={12} color="#10b981" />
+                    <span style={{ fontSize: 11, fontWeight: 800, color: "#fff", textTransform: "uppercase", letterSpacing: 0.8 }}>
+                      Live Flow Site Connections ({selectedInterface})
+                    </span>
+                    <span style={{ fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 4, background: "rgba(16,185,129,0.15)", color: "#10b981", border: "1px solid rgba(16,185,129,0.3)" }}>
+                      {domainActivities.length} SESSIONS
+                    </span>
+                  </div>
+                  <input
+                    value={dnsSearchFilter}
+                    onChange={(e) => setDnsSearchFilter(e.target.value)}
+                    placeholder="Search site / IP / service..."
+                    style={{
+                      padding: "4px 10px", fontSize: 10, fontFamily: "var(--font-mono)",
+                      background: "rgba(0,0,0,0.5)", border: "1px solid rgba(255,255,255,0.1)",
+                      borderRadius: 5, color: "#fff", outline: "none", width: 200,
+                    }}
+                  />
+                </div>
+                <div style={{ maxHeight: 420, overflowY: "auto" }}>
+                  {(() => {
+                    const q = dnsSearchFilter.toLowerCase();
+                    const filteredActs = domainActivities.filter((a) => {
+                      if (!q) return true;
+                      return (
+                        a.domain?.toLowerCase().includes(q) ||
+                        a.friendly_name?.toLowerCase().includes(q) ||
+                        a.src?.toLowerCase().includes(q) ||
+                        a.dst?.toLowerCase().includes(q) ||
+                        a.activity?.toLowerCase().includes(q)
+                      );
+                    });
+                    if (filteredActs.length === 0) {
+                      return (
+                        <div style={{ padding: "36px 16px", textAlign: "center", color: "var(--text-dim)", fontSize: 11 }}>
+                          {domainActivities.length === 0
+                            ? `Listening on '${selectedInterface}'... Start capture and browse any site to see live activity.`
+                            : `No site sessions match "${dnsSearchFilter}".`}
+                        </div>
+                      );
+                    }
+                    return filteredActs.map((act, idx) => {
+                      const isAtk = act.is_attack;
+                      const vc = isAtk ? getThreatMeta(act.threat_level).color : "#10b981";
+                      const isSel = selectedDomainItem?.id === act.id;
+                      return (
+                        <div key={act.id || idx}>
+                          <div
+                            onClick={() => setSelectedDomainItem(isSel ? null : act)}
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "75px 60px 1fr 165px 95px 125px",
+                              gap: 8, padding: "7px 12px", cursor: "pointer", alignItems: "center",
+                              fontSize: 10, borderBottom: "1px solid rgba(255,255,255,0.03)",
+                              background: isSel ? "rgba(56,189,248,0.12)" : idx % 2 === 0 ? "rgba(255,255,255,0.015)" : "transparent",
+                              borderLeft: isAtk ? `2px solid ${vc}` : "2px solid transparent",
+                            }}
+                          >
+                            <span style={{ color: "var(--text-muted)", fontSize: 9 }}>{act.timestamp}</span>
+                            <span style={{ fontSize: 9, fontWeight: 700, color: "#38bdf8" }}>{act.service}</span>
+                            <div style={{ overflow: "hidden" }}>
+                              <div style={{ color: "#fff", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {act.domain}
+                              </div>
+                              <div style={{ color: "var(--text-dim)", fontSize: 8, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {act.friendly_name} - {act.activity}
+                              </div>
+                            </div>
+                            <span style={{ color: "#e2e8f0", fontSize: 9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {act.dst}
+                            </span>
+                            <span style={{ color: "var(--text-dim)", fontSize: 9 }}>
+                              {act.packets}p / {act.bytes >= 1024 ? `${(act.bytes / 1024).toFixed(1)}K` : `${act.bytes}B`}
+                            </span>
+                            <span style={{
+                              fontSize: 9, fontWeight: 800, padding: "2px 7px", borderRadius: 999,
+                              background: `${vc}15`, color: vc, border: `1px solid ${vc}40`,
+                              textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                            }}>
+                              {isAtk ? act.threat_verdict : "BENIGN"}
+                            </span>
+                          </div>
+                          {isSel && (
+                            <div style={{ padding: "10px 14px", background: "rgba(0,0,0,0.48)", borderTop: "1px solid rgba(56,189,248,0.25)", borderBottom: "1px solid rgba(56,189,248,0.25)" }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                                <span style={{ fontSize: 10, fontWeight: 800, color: "#38bdf8", textTransform: "uppercase" }}>
+                                  Flow Session Details - {act.domain}
+                                </span>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedDomainItem(null);
+                                  }}
+                                  style={{
+                                    display: "inline-flex", alignItems: "center", gap: 4,
+                                    fontSize: 10, fontWeight: 700, padding: "3px 9px", borderRadius: 4,
+                                    background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.2)",
+                                    color: "#e2e8f0", cursor: "pointer",
+                                  }}
+                                >
+                                  <X size={11} /> Close
+                                </button>
+                              </div>
+                              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "6px 16px", fontSize: 10, marginBottom: isAtk ? 8 : 0 }}>
+                                <div><span style={{ color: "var(--text-dim)" }}>Source: </span><span style={{ color: "#38bdf8" }}>{act.src}</span></div>
+                                <div><span style={{ color: "var(--text-dim)" }}>Destination: </span><span style={{ color: "#f97316" }}>{act.dst}</span></div>
+                                <div><span style={{ color: "var(--text-dim)" }}>Service / Proto: </span><span style={{ color: "#fff" }}>{act.service} ({act.proto})</span></div>
+                                <div><span style={{ color: "var(--text-dim)" }}>Volume: </span><span style={{ color: "#fff" }}>{act.packets} pkts / {act.bytes} B ({act.duration_ms} ms)</span></div>
+                              </div>
+                              {isAtk && (
+                                <IncidentLocationCard
+                                  details={getIncidentDetails(
+                                    act.threat_verdict,
+                                    act.src_ip,
+                                    act.src_port,
+                                    act.dst_ip,
+                                    act.dst_port,
+                                    act.domain,
+                                    act.proto,
+                                    act.confidence,
+                                    act.packets,
+                                    act.bytes,
+                                    act.duration_ms,
+                                    undefined,
+                                    selectedInterface
+                                  )}
+                                  onOpenModal={() =>
+                                    setActiveIncidentModal(
+                                      getIncidentDetails(
+                                        act.threat_verdict,
+                                        act.src_ip,
+                                        act.src_port,
+                                        act.dst_ip,
+                                        act.dst_port,
+                                        act.domain,
+                                        act.proto,
+                                        act.confidence,
+                                        act.packets,
+                                        act.bytes,
+                                        act.duration_ms,
+                                        undefined,
+                                        selectedInterface
+                                      )
+                                    )
+                                  }
+                                  onQuarantine={() => setQuarantined(!quarantined)}
+                                  isQuarantined={quarantined}
+                                />
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              </div>
+            )}
+
+            {/* Wireshark-Style DNS Activity Log (tab: domains) */}
+            {liveViewTab === "domains" && domainsSubTab === "dns" && (
               <div style={{
                 background: "rgba(5,10,20,0.85)",
                 border: "1px solid rgba(56,189,248,0.2)",
@@ -1367,7 +1649,7 @@ export const DetectionPipelineView: React.FC = () => {
                     </div>
                     {/* Type filter pills */}
                     <div style={{ display: "flex", background: "rgba(0,0,0,0.5)", padding: 2, borderRadius: 6, border: "1px solid rgba(255,255,255,0.08)" }}>
-                      {(["ALL", "DNS_QUERY", "DNS_RESPONSE", "TLS_SNI", "HTTP_HOST"] as const).map((t) => (
+                      {(["ALL", "DNS_QUERY", "DNS_RESPONSE", "TLS_SNI", "QUIC_SNI", "HTTP_HOST"] as const).map((t) => (
                         <button key={t} onClick={() => setDnsTypeFilter(t)} style={{
                           fontSize: 9, fontWeight: 700, fontFamily: "var(--font-mono)",
                           padding: "3px 7px", borderRadius: 4, cursor: "pointer", border: "none",
@@ -1375,14 +1657,14 @@ export const DetectionPipelineView: React.FC = () => {
                           color: dnsTypeFilter === t ? "#38bdf8" : "var(--text-dim)",
                           transition: "all 0.15s", whiteSpace: "nowrap",
                         }}>
-                          {t === "ALL" ? "ALL" : t === "DNS_QUERY" ? "DNS ?" : t === "DNS_RESPONSE" ? "DNS âœ“" : t === "TLS_SNI" ? "SNI" : "HTTP"}
+                          {t === "ALL" ? "ALL" : t === "DNS_QUERY" ? "DNS ?" : t === "DNS_RESPONSE" ? "DNS OK" : t === "TLS_SNI" ? "SNI" : t === "QUIC_SNI" ? "QUIC" : "HTTP"}
                         </button>
                       ))}
                     </div>
                   </div>
                 </div>
 
-                {/* â”€â”€ Column headers (Wireshark style) â”€â”€ */}
+                {/* Column headers (Wireshark style) */}
                 <div style={{
                   display: "grid",
                   gridTemplateColumns: "52px 90px 70px 150px 150px 90px 80px 1fr 130px",
@@ -1401,7 +1683,7 @@ export const DetectionPipelineView: React.FC = () => {
                   <span>AI Verdict</span>
                 </div>
 
-                {/* â”€â”€ Rows â”€â”€ */}
+                {/* Rows */}
                 {(() => {
                   const q = dnsSearchFilter.toLowerCase();
                   const filtered = dnsLog.filter((row) => {
@@ -1415,7 +1697,21 @@ export const DetectionPipelineView: React.FC = () => {
                       <div style={{ padding: "36px 16px", textAlign: "center", color: "var(--text-dim)", fontSize: 11, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
                         <Globe size={28} style={{ opacity: 0.25 }} />
                         {dnsLog.length === 0 ? (
-                          <span>Listening on Wi-Fi wire... DNS lookups and visited sites will stream here live.</span>
+                          <>
+                            <span>Listening on {selectedInterface} wire... DNS lookups, TLS SNI, and HTTP/3 QUIC sites will stream here live.</span>
+                            {domainActivities.length > 0 && (
+                              <button
+                                onClick={() => setDomainsSubTab("sites")}
+                                style={{
+                                  fontSize: 11, fontWeight: 700, padding: "5px 14px", borderRadius: 5,
+                                  background: "rgba(16,185,129,0.18)", color: "#10b981",
+                                  border: "1px solid rgba(16,185,129,0.4)", cursor: "pointer",
+                                }}
+                              >
+                                View {domainActivities.length} Active Flow Connections
+                              </button>
+                            )}
+                          </>
                         ) : (
                           <>
                             <span style={{ color: "#f59e0b" }}>
@@ -1437,7 +1733,7 @@ export const DetectionPipelineView: React.FC = () => {
                                 display: "flex", alignItems: "center", gap: 6,
                               }}
                             >
-                              ✕ Reset Filter & Show All {dnsLog.length} Wire Events
+                              Reset Filter & Show All {dnsLog.length} Wire Events
                             </button>
                           </>
                         )}
@@ -1449,10 +1745,11 @@ export const DetectionPipelineView: React.FC = () => {
                     DNS_QUERY:    "#38bdf8",
                     DNS_RESPONSE: "#10b981",
                     TLS_SNI:      "#a855f7",
+                    QUIC_SNI:     "#22d3ee",
                     HTTP_HOST:    "#f59e0b",
                   };
                   const typeBadge: Record<string, string> = {
-                    DNS_QUERY: "DNS ?", DNS_RESPONSE: "DNS âœ“", TLS_SNI: "TLS SNI", HTTP_HOST: "HTTP",
+                    DNS_QUERY: "DNS ?", DNS_RESPONSE: "DNS OK", TLS_SNI: "TLS SNI", QUIC_SNI: "QUIC H3", HTTP_HOST: "HTTP",
                   };
 
                   return (
@@ -1530,15 +1827,43 @@ export const DetectionPipelineView: React.FC = () => {
                               </span>
                             </div>
 
-                            {/* â”€â”€ Expanded detail row â”€â”€ */}
+                            {/* Expanded detail row */}
                             {selected && (
                               <div style={{
                                 padding: "12px 16px",
-                                background: "rgba(0,0,0,0.5)",
-                                borderTop: `1px solid ${tc}33`,
-                                borderBottom: `1px solid ${tc}33`,
+                                background: "rgba(0,0,0,0.55)",
+                                borderTop: `1px solid ${tc}44`,
+                                borderBottom: `1px solid ${tc}44`,
                                 animation: "fadeIn 0.15s ease",
                               }}>
+                                <div style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  marginBottom: 10,
+                                  paddingBottom: 6,
+                                  borderBottom: "1px solid rgba(255,255,255,0.08)",
+                                }}>
+                                  <span style={{ fontSize: 10, fontWeight: 800, color: tc, textTransform: "uppercase", letterSpacing: 0.6 }}>
+                                    Packet #{row.id} Inspection - {row.domain}
+                                  </span>
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedDnsRow(null);
+                                    }}
+                                    style={{
+                                      display: "inline-flex", alignItems: "center", gap: 4,
+                                      fontSize: 10, fontWeight: 700, padding: "3px 10px", borderRadius: 4,
+                                      background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.22)",
+                                      color: "#fff", cursor: "pointer",
+                                    }}
+                                    title="Close packet details"
+                                  >
+                                    <X size={11} /> Close
+                                  </button>
+                                </div>
+
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px 24px", fontSize: 10 }}>
                                   <div>
                                     <span style={{ color: "var(--text-dim)" }}>Event Type: </span>
@@ -1550,7 +1875,7 @@ export const DetectionPipelineView: React.FC = () => {
                                   </div>
                                   <div>
                                     <span style={{ color: "var(--text-dim)" }}>Resolved IP: </span>
-                                    <span style={{ color: "#10b981" }}>{row.resolved_ip || "â€”"}</span>
+                                    <span style={{ color: "#10b981" }}>{row.resolved_ip || "None"}</span>
                                   </div>
                                   <div>
                                     <span style={{ color: "var(--text-dim)" }}>Source: </span>
@@ -1579,7 +1904,7 @@ export const DetectionPipelineView: React.FC = () => {
                                   <div style={{ gridColumn: "2 / -1" }}>
                                     <span style={{ color: "var(--text-dim)" }}>MEIC-ViT Verdict: </span>
                                     <span style={{ color: verdictColor, fontWeight: 800 }}>
-                                      {row.threat_verdict} Â· {row.threat_level} Â· {(row.confidence * 100).toFixed(1)}% confidence
+                                      {row.threat_verdict} · {row.threat_level} · {(row.confidence * 100).toFixed(1)}% confidence
                                     </span>
                                   </div>
                                 </div>
@@ -2005,9 +2330,15 @@ export const DetectionPipelineView: React.FC = () => {
                     </div>
                     <button
                       onClick={() => setSelectedDissectFlow(null)}
-                      style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}
+                      style={{
+                        display: "inline-flex", alignItems: "center", gap: 4,
+                        fontSize: 10, fontWeight: 700, padding: "3px 9px", borderRadius: 4,
+                        background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.2)",
+                        color: "#e2e8f0", cursor: "pointer",
+                      }}
+                      title="Close dissector details"
                     >
-                      <X size={14} />
+                      <X size={12} /> Close
                     </button>
                   </div>
 
@@ -2143,7 +2474,7 @@ export const DetectionPipelineView: React.FC = () => {
                       </div>
                     )}
 
-                    {/* One-click Incident Forensic Deep Dive button */}
+                    {/* One-click Incident Forensic Deep Dive & Close buttons */}
                     <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
                       <button
                         onClick={() =>
@@ -2172,6 +2503,16 @@ export const DetectionPipelineView: React.FC = () => {
                         }}
                       >
                         <MapPin size={11} /> Open Forensic Location Dossier
+                      </button>
+                      <button
+                        onClick={() => setSelectedDissectFlow(null)}
+                        style={{
+                          fontSize: 10, fontWeight: 700, padding: "5px 12px", borderRadius: 5,
+                          background: "rgba(255,255,255,0.08)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.2)",
+                          cursor: "pointer", display: "flex", alignItems: "center", gap: 5,
+                        }}
+                      >
+                        <X size={11} /> Close Details
                       </button>
                     </div>
                   </div>

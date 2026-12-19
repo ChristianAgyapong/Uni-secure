@@ -372,10 +372,10 @@ export const API = {
 
   // Live Network Capture & Detection (Phase 5 & 6)
   getLiveInterfaces: () =>
-    api<{ interfaces: Array<{ id: string; name: string; description: string; ips: string[]; is_wifi: boolean; is_ethernet: boolean }> }>("/api/live/interfaces"),
+    api<{ interfaces: Array<{ id: string; name: string; description: string; ips: string[]; is_wifi: boolean; is_ethernet: boolean; is_virtual?: boolean; is_default_route?: boolean; has_valid_ipv4?: boolean }> }>("/api/live/interfaces"),
 
   startLiveCapture: (interface_name?: string) =>
-    api<{ status: string; interface: string }>("/api/live/start", {
+    api<{ status: string; interface: string; session_id?: string }>("/api/live/start", {
       method: "POST",
       body: JSON.stringify({ interface: interface_name ?? "Wi-Fi" }),
     }),
@@ -394,6 +394,9 @@ export const API = {
   getLiveStatus: () =>
     api<{
       status: "STOPPED" | "RUNNING" | "RUNNING_SIMULATED" | "ERROR";
+      capture_mode?: string;
+      session_id?: string;
+      is_admin?: boolean;
       interface: string;
       packets_captured: number;
       flows_completed: number;
