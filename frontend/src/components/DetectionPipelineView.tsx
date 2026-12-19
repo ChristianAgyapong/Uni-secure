@@ -44,7 +44,7 @@ import {
 import { API, AnalysisResult, WindowResult, FlowTelemetryRecord, DomainActivityRecord, DnsLogEntry } from "../api/client";
 import { alertService } from "../services/alertService";
 
-/* â”€â”€â”€ Threat Level helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ─── Threat Level helpers ─────────────────────────────────────────────────── */
 function getThreatMeta(level: string) {
   switch (level) {
     case "CRITICAL":
@@ -58,7 +58,7 @@ function getThreatMeta(level: string) {
   }
 }
 
-/* â”€â”€â”€ Animated pulsing dot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ─── Animated pulsing dot ─────────────────────────────────────────────────── */
 const PulseDot: React.FC<{ color: string }> = ({ color }) => (
   <span style={{ position: "relative", display: "inline-flex", width: 10, height: 10 }}>
     <span style={{
@@ -70,7 +70,7 @@ const PulseDot: React.FC<{ color: string }> = ({ color }) => (
   </span>
 );
 
-/* â”€â”€â”€ KPI Stat card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ─── KPI Stat card ────────────────────────────────────────────────────────── */
 const KpiCard: React.FC<{ label: string; value: string | number; sub?: string; color?: string; icon: React.ReactNode; pulse?: boolean }> =
   ({ label, value, sub, color = "#38bdf8", icon, pulse = false }) => (
     <div style={{
@@ -118,7 +118,7 @@ const KpiCard: React.FC<{ label: string; value: string | number; sub?: string; c
     </div>
   );
 
-/* â”€â”€â”€ Threat distribution bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ─── Threat distribution bar ──────────────────────────────────────────────── */
 const ThreatBar: React.FC<{ label: string; count: number; total: number; color: string; level: string }> =
   ({ label, count, total, color, level }) => {
     const pct = total > 0 ? (count / total) * 100 : 0;
@@ -154,7 +154,7 @@ const ThreatBar: React.FC<{ label: string; count: number; total: number; color: 
     );
   };
 
-/* â”€â”€â”€ Window row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ─── Window row ───────────────────────────────────────────────────────────── */
 const isBenignPrediction = (pred: string) => {
   const p = (pred || "").toUpperCase();
   return p.startsWith("BENIGN") || p.startsWith("NORMAL");
@@ -224,9 +224,9 @@ const WindowRow: React.FC<{ w: WindowResult; isSelected: boolean; onClick: () =>
         <td style={{ padding: "7px 8px", fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-dim)" }}>
           {w.ground_truth ? (
             <span style={{ color: w.correct ? "#10b981" : "#ef4444" }}>
-              {w.correct ? "âœ“" : "âœ—"} {w.ground_truth}
+              {w.correct ? "✓" : "âœ—"} {w.ground_truth}
             </span>
-          ) : "â€”"}
+          ) : "—"}
         </td>
       </tr>
     );
@@ -753,7 +753,7 @@ export const DetectionPipelineView: React.FC = () => {
     }
   }, [result, selectedInterface]);
 
-  /* â”€â”€ Run handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ── Run handlers ─────────────────────────────────────────────────────────── */
   const runPreset = async (name: string) => {
     setLoading(true); setError(null); setQuarantined(false);
     try {
@@ -873,7 +873,7 @@ export const DetectionPipelineView: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  /* â”€â”€ Derived metrics â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ── Derived metrics ──────────────────────────────────────────────────────── */
   const windows = result?.windows ?? [];
   const attackWindows = windows.filter(w => !isBenignPrediction(w.prediction));
   const benignWindows = windows.filter(w => isBenignPrediction(w.prediction));
@@ -910,11 +910,11 @@ export const DetectionPipelineView: React.FC = () => {
     ? windows.filter(w => w.threat_level === "LOW" || isBenignPrediction(w.prediction))
     : windows.filter(w => w.threat_level === filterLevel);
 
-  /* â”€â”€ Render â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ── Render ───────────────────────────────────────────────────────────────── */
   return (
     <div className="soc-content">
 
-      {/* â”€â”€ INPUT CONTROLS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ── INPUT CONTROLS ─────────────────────────────────────────────────── */}
       <div className="panel" style={{ padding: "16px 18px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
           <div style={{
@@ -1046,20 +1046,20 @@ export const DetectionPipelineView: React.FC = () => {
                 onChange={(e) => setSelectedPreset(e.target.value)}
               >
                 <optgroup label="CICIDS-2017 Scenarios">
-                  <option value="DDoS Attack Sample">ðŸ”´ Volumetric DDoS SYN Flood Attack</option>
-                  <option value="Port Scan Probe">ðŸŸ  PortScan Host Reconnaissance Sweep</option>
-                  <option value="Benign Traffic">ðŸŸ¢ Normal Enterprise Baseline Traffic</option>
-                  <option value="Mixed Attack Traffic">ðŸ”´ Multi-Vector Attack Mixture</option>
+                  <option value="DDoS Attack Sample">🔴 Volumetric DDoS SYN Flood Attack</option>
+                  <option value="Port Scan Probe">🟠 PortScan Host Reconnaissance Sweep</option>
+                  <option value="Benign Traffic">🟢 Normal Enterprise Baseline Traffic</option>
+                  <option value="Mixed Attack Traffic">🔴 Multi-Vector Attack Mixture</option>
                 </optgroup>
                 <optgroup label="UNSW-NB15 Scenarios">
-                  <option value="UNSW Exploits Sample">ðŸ”´ UNSW Exploits Threat (98% Conf)</option>
-                  <option value="UNSW Generic Sample">ðŸ”´ UNSW Generic Payload Injection (95% Conf)</option>
-                  <option value="UNSW Worms Sample">ðŸ”´ UNSW Worms Critical Propagation</option>
-                  <option value="UNSW Normal Baseline">ðŸŸ¢ UNSW Clean Enterprise Baseline</option>
+                  <option value="UNSW Exploits Sample">🔴 UNSW Exploits Threat (98% Conf)</option>
+                  <option value="UNSW Generic Sample">🔴 UNSW Generic Payload Injection (95% Conf)</option>
+                  <option value="UNSW Worms Sample">🔴 UNSW Worms Critical Propagation</option>
+                  <option value="UNSW Normal Baseline">🟢 UNSW Clean Enterprise Baseline</option>
                 </optgroup>
                 <optgroup label="Zero-Day / Out-of-Distribution Scenarios">
-                  <option value="Zero-Day APT Exfiltration (Unseen Attack)">âš¡ Zero-Day APT Exfiltration (Untrained Zero-Day Attack)</option>
-                  <option value="Dual-Dataset Cross Benchmark">âš¡ Dual-Dataset Mixed Traffic (CICIDS + UNSW Combined)</option>
+                  <option value="Zero-Day APT Exfiltration (Unseen Attack)">⚡ Zero-Day APT Exfiltration (Untrained Zero-Day Attack)</option>
+                  <option value="Dual-Dataset Cross Benchmark">⚡ Dual-Dataset Mixed Traffic (CICIDS + UNSW Combined)</option>
                 </optgroup>
               </select>
             </div>
@@ -1070,7 +1070,7 @@ export const DetectionPipelineView: React.FC = () => {
               onClick={() => runPreset(selectedPreset)}
             >
               {loading ? <RefreshCw size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Play size={14} />}
-              <span>{loading ? "Analyzingâ€¦" : "Analyze Threats"}</span>
+              <span>{loading ? "Analyzing…" : "Analyze Threats"}</span>
             </button>
           </div>
         )}
@@ -1101,7 +1101,7 @@ export const DetectionPipelineView: React.FC = () => {
                   <option value="UNSW Normal">UNSW Normal Baseline (98% Conf)</option>
                 </optgroup>
                 <optgroup label="Out-of-Distribution / Zero-Day (Untrained)">
-                  <option value="Zero-Day APT Exfiltration">âš¡ Zero-Day APT Exfiltration (Untrained Threat)</option>
+                  <option value="Zero-Day APT Exfiltration">⚡ Zero-Day APT Exfiltration (Untrained Threat)</option>
                 </optgroup>
               </select>
             </div>
@@ -1115,7 +1115,7 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
             <button className="btn-primary-soc" style={{ height: 36, paddingInline: 20 }} disabled={loading} onClick={() => runStream()}>
               {loading ? <RefreshCw size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Zap size={14} />}
-              <span>{loading ? "Injectingâ€¦" : "Inject & Detect"}</span>
+              <span>{loading ? "Injecting…" : "Inject & Detect"}</span>
             </button>
           </div>
         )}
@@ -1143,7 +1143,7 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
             <button type="submit" className="btn-primary-soc" style={{ height: 36, paddingInline: 20 }} disabled={loading || !uploadedFile}>
               {loading ? <RefreshCw size={14} style={{ animation: "spin 1s linear infinite" }} /> : <Upload size={14} />}
-              <span>{loading ? "Scanningâ€¦" : "Scan File"}</span>
+              <span>{loading ? "Scanning…" : "Scan File"}</span>
             </button>
           </form>
         )}
@@ -1350,7 +1350,7 @@ export const DetectionPipelineView: React.FC = () => {
 
               {liveStats.error && (
                 <div style={{ gridColumn: "1 / -1", fontSize: 11, color: "#f59e0b", padding: "4px 8px", background: "rgba(245, 158, 11, 0.08)", borderRadius: 4, border: "1px solid rgba(245, 158, 11, 0.2)" }}>
-                  âš ï¸ {liveStats.error}
+                  ⚠ï¸ {liveStats.error}
                 </div>
               )}
             </div>
@@ -1603,7 +1603,7 @@ export const DetectionPipelineView: React.FC = () => {
                 fontFamily: "var(--font-mono)",
                 overflow: "hidden",
               }}>
-                {/* â”€â”€ Toolbar â”€â”€ */}
+                {/* ── Toolbar ── */}
                 <div style={{
                   display: "flex", justifyContent: "space-between", alignItems: "center",
                   flexWrap: "wrap", gap: 10, padding: "10px 14px",
@@ -1613,7 +1613,7 @@ export const DetectionPipelineView: React.FC = () => {
                     <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#38bdf8", boxShadow: "0 0 8px #38bdf8", flexShrink: 0 }} />
                     <Globe size={12} color="#38bdf8" />
                     <span style={{ fontSize: 11, fontWeight: 800, color: "#fff", textTransform: "uppercase", letterSpacing: 0.8 }}>
-                      DNS Â· SNI Â· HTTP Activity Log
+                      DNS · SNI · HTTP Activity Log
                     </span>
                     <span style={{ fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 4, background: "rgba(56,189,248,0.15)", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.3)" }}>
                       {dnsLog.length} EVENTS
@@ -1761,7 +1761,7 @@ export const DetectionPipelineView: React.FC = () => {
                           : "#10b981";
                         const tc = typeColor[row.event_type] ?? "#64748b";
                         const selected = selectedDnsRow?.id === row.id;
-                        const timeStr = row.timestamp ? row.timestamp.substring(11, 23) : "â€”";
+                        const timeStr = row.timestamp ? row.timestamp.substring(11, 23) : "—";
 
                         return (
                           <div key={row.id ?? idx}>
@@ -1803,16 +1803,16 @@ export const DetectionPipelineView: React.FC = () => {
                               <span style={{ color: "var(--text-dim)", fontSize: 9 }}>{row.query_type}</span>
                               {/* Protocol */}
                               <span style={{ color: "var(--text-dim)", fontSize: 9 }}>{row.proto}</span>
-                              {/* Domain / Info â€” the main Wireshark "Info" column */}
+                              {/* Domain / Info — the main Wireshark "Info" column */}
                               <div style={{ overflow: "hidden", display: "flex", flexDirection: "column", gap: 1 }}>
                                 <span style={{ color: "#fff", fontWeight: 700, fontSize: 10, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                   {row.domain}
                                   {row.resolved_ip && (
-                                    <span style={{ color: "#10b981", fontWeight: 400, marginLeft: 6 }}>â†’ {row.resolved_ip}</span>
+                                    <span style={{ color: "#10b981", fontWeight: 400, marginLeft: 6 }}>→ {row.resolved_ip}</span>
                                   )}
                                 </span>
                                 <span style={{ color: "var(--text-dim)", fontSize: 8, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                  {row.friendly_name} Â· {row.activity}
+                                  {row.friendly_name} · {row.activity}
                                 </span>
                               </div>
                               {/* AI Verdict */}
@@ -1823,7 +1823,7 @@ export const DetectionPipelineView: React.FC = () => {
                                 whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
                                 boxShadow: isAttack ? `0 0 6px ${verdictColor}33` : "none",
                               }}>
-                                {isAttack ? `âš  ${row.threat_verdict}` : "âœ“ BENIGN"}
+                                {isAttack ? `⚠ ${row.threat_verdict}` : "✓ BENIGN"}
                               </span>
                             </div>
 
@@ -2156,7 +2156,7 @@ export const DetectionPipelineView: React.FC = () => {
                               }}
                             >
                               <td style={{ padding: "5px 8px", color: "var(--text-dim)" }}>{idx + 1}</td>
-                              <td style={{ padding: "5px 8px", color: "var(--text-muted)" }}>{f.timestamp ?? "â€”"}</td>
+                              <td style={{ padding: "5px 8px", color: "var(--text-muted)" }}>{f.timestamp ?? "—"}</td>
                               <td style={{ padding: "5px 8px" }}>
                                 <span style={{
                                   padding: "1px 5px",
@@ -2184,7 +2184,7 @@ export const DetectionPipelineView: React.FC = () => {
                                   :{f.src_port ?? f.src.split(":")[1]}
                                 </span>
                               </td>
-                              <td style={{ padding: "5px 4px", color: "var(--text-dim)", textAlign: "center" }}>â†’</td>
+                              <td style={{ padding: "5px 4px", color: "var(--text-dim)", textAlign: "center" }}>→</td>
                               <td style={{ padding: "5px 8px" }}>
                                 <div>
                                   <span style={{ color: "#e2e8f0" }}>{f.dst_ip ?? f.dst.split(":")[0]}</span>
@@ -2325,7 +2325,7 @@ export const DetectionPipelineView: React.FC = () => {
                         Wireshark Flow Dissector Analysis
                       </span>
                       <span style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                        {selectedDissectFlow.src} â†’ {selectedDissectFlow.dst} ({selectedDissectFlow.proto})
+                        {selectedDissectFlow.src} → {selectedDissectFlow.dst} ({selectedDissectFlow.proto})
                       </span>
                     </div>
                     <button
@@ -2614,7 +2614,7 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       </div>
 
-      {/* â”€â”€ Loading scanner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ── Loading scanner ─────────────────────────────────────────────────── */}
       {loading && (
         <div style={{
           background: "linear-gradient(135deg, rgba(8,16,32,0.97), rgba(12,23,44,0.97))",
@@ -2632,7 +2632,7 @@ export const DetectionPipelineView: React.FC = () => {
           <Cpu size={32} color="var(--accent-cyan)" style={{ marginBottom: 12 }} />
           <div style={{ fontSize: 15, fontWeight: 800, color: "#fff", letterSpacing: -0.2 }}>MEIC-ViT Neural Inference Running</div>
           <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4, fontFamily: "var(--font-mono)" }}>
-            Mapping 35 normalized flows â†’ 35Ã—35 RGB tensors â†’ Multi-Head Attentionâ€¦
+            Mapping 35 normalized flows → 35Ã—35 RGB tensors → Multi-Head Attention…
           </div>
           <div style={{ display: "flex", justifyContent: "center", gap: 14, marginTop: 18, flexWrap: "wrap" }}>
             {["Path A: Global Volumetric", "Path B: Row-Visual Convolutions", "Path C: Multi-Head Transformer"].map((p, i) => (
@@ -2649,7 +2649,7 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       )}
 
-      {/* â”€â”€ Error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ── Error ───────────────────────────────────────────────────────────── */}
       {error && (
         <div style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.4)", borderRadius: 8, padding: "12px 16px", display: "flex", gap: 10, alignItems: "center" }}>
           <XCircle size={16} color="#ef4444" />
@@ -2657,7 +2657,7 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       )}
 
-      {/* â”€â”€ Live TAP Standing-by / Capturing Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ── Live TAP Standing-by / Capturing Card ──────────────────────── */}
       {!result && !loading && inputMode === "live" && (
         <div className="panel" style={{ padding: "44px 24px", textAlign: "center", borderRadius: "var(--radius-md)", position: "relative", overflow: "hidden" }}>
           <div style={{
@@ -2712,14 +2712,14 @@ export const DetectionPipelineView: React.FC = () => {
         </div>
       )}
 
-      {/* â”€â”€ RESULTS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ── RESULTS ─────────────────────────────────────────────────────────── */}
       {result && !loading && (
         <>
-          {/* â”€â”€ KPI Strip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── KPI Strip ──────────────────────────────────────────────────── */}
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <KpiCard
               label="Primary Threat"
-              value={topThreat.length > 14 ? topThreat.slice(0, 13) + "â€¦" : topThreat}
+              value={topThreat.length > 14 ? topThreat.slice(0, 13) + "…" : topThreat}
               sub={attackCount > 0 ? `${attackCount} hostile windows detected` : "Network Clear"}
               color={topThreatMeta.color}
               icon={<ShieldX size={16} color={topThreatMeta.color} />}
@@ -2749,7 +2749,7 @@ export const DetectionPipelineView: React.FC = () => {
             />
           </div>
 
-          {/* â”€â”€ Alert Banner (critical / high only) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Alert Banner (critical / high only) ────────────────────────── */}
           {attackCount > 0 && (
             <div style={{
               background: `linear-gradient(135deg, ${topThreatMeta.bg}, rgba(8,16,32,0.9))`,
@@ -2762,7 +2762,7 @@ export const DetectionPipelineView: React.FC = () => {
               <PulseDot color={topThreatMeta.color} />
               <div style={{ flex: 1, minWidth: 260 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: topThreatMeta.color }}>
-                  ðŸš¨ INTRUSION DETECTED â€” {topThreat}
+                  🚨 INTRUSION DETECTED — {topThreat}
                 </div>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
                   {attackCount} malicious traffic windows detected â€¢{" "}
@@ -2869,7 +2869,7 @@ export const DetectionPipelineView: React.FC = () => {
             }}>
               <CheckCircle2 size={18} color="#10b981" />
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: "#10b981" }}>Network Clear â€” No Intrusions Detected</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#10b981" }}>Network Clear — No Intrusions Detected</div>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
                   All {windows.length} analyzed windows classified as BENIGN. Mean confidence: {(avgConf * 100).toFixed(1)}%
                 </div>
@@ -2877,7 +2877,7 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
           )}
 
-          {/* â”€â”€ Main Two-Column â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Main Two-Column ─────────────────────────────────────────────── */}
           <div className="pipeline-results-grid" style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 16, alignItems: "start" }}>
 
             {/* Left: Window Audit Table */}
@@ -2953,7 +2953,7 @@ export const DetectionPipelineView: React.FC = () => {
                   <div className="panel-header" style={{ marginBottom: 12 }}>
                     <div className="panel-title">
                       <Eye size={14} color="var(--accent-purple)" />
-                      <span>Window #{selectedWindow.window + 1} â€” Attention Map</span>
+                      <span>Window #{selectedWindow.window + 1} — Attention Map</span>
                     </div>
                     <span style={{
                       fontSize: 10, fontWeight: 700,
@@ -2974,7 +2974,7 @@ export const DetectionPipelineView: React.FC = () => {
                     />
                     <div style={{ display: "flex", justifyContent: "space-around", marginTop: 6, fontSize: 10, fontFamily: "var(--font-mono)", color: "var(--text-dim)" }}>
                       <span>â† 24-bit RGB Flow</span>
-                      <span style={{ color: "#f97316" }}>Attention Map â†’</span>
+                      <span style={{ color: "#f97316" }}>Attention Map →</span>
                     </div>
                   </div>
 
@@ -3037,7 +3037,7 @@ export const DetectionPipelineView: React.FC = () => {
                     ))}
                   </div>
 
-                  {/* â”€â”€ Per-Window Flow Forensics Table â”€â”€ */}
+                  {/* ── Per-Window Flow Forensics Table ── */}
                   {selectedWindow.flows && selectedWindow.flows.length > 0 && (
                     <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.07)" }}>
                       {/* Header row */}
@@ -3211,13 +3211,13 @@ export const DetectionPipelineView: React.FC = () => {
             </div>
           </div>
 
-          {/* â”€â”€ Threat Timeline (horizontal scroll of all windows) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+          {/* ── Threat Timeline (horizontal scroll of all windows) ──────────── */}
           <div className="panel" style={{ padding: "12px 14px" }}>
             <div className="panel-title" style={{ marginBottom: 10 }}>
               <Activity size={14} color="var(--accent-green)" />
-              <span>Threat Timeline â€” Sliding Window Sequence</span>
+              <span>Threat Timeline — Sliding Window Sequence</span>
               <span style={{ marginLeft: "auto", fontSize: 10, color: "var(--text-dim)", fontFamily: "var(--font-mono)" }}>
-                W=35, S=18 (48.6% overlap) Â· Click any cell to inspect
+                W=35, S=18 (48.6% overlap) · Click any cell to inspect
               </span>
             </div>
             <div style={{ display: "flex", gap: 3, overflowX: "auto", paddingBottom: 6 }}>
@@ -3253,10 +3253,10 @@ export const DetectionPipelineView: React.FC = () => {
               })}
             </div>
             <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: 10, color: "var(--text-dim)" }}>
-              <span>ðŸ”´ Critical / High attack</span>
-              <span>ðŸŸ  Medium threat</span>
-              <span>ðŸŸ¢ Benign</span>
-              <span>Â· Brightness = confidence</span>
+              <span>🔴 Critical / High attack</span>
+              <span>🟠 Medium threat</span>
+              <span>🟢 Benign</span>
+              <span>· Brightness = confidence</span>
             </div>
           </div>
         </>
