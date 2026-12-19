@@ -1147,14 +1147,24 @@ class LiveInferenceAdapter:
         use_meta = META
         use_classes = CLASSES
         use_threats = THREAT_LEVELS
-        if is_unsw_dataset(df) and MODEL_UNSW is not None and TRAINED_UNSW:
+        is_unsw = is_unsw_dataset(df)
+        if is_unsw and MODEL_UNSW is not None and TRAINED_UNSW:
             use_model = MODEL_UNSW
             use_meta = META_UNSW
             use_classes = UNSW_CLASSES
             use_threats = THREAT_LEVELS_UNSW
 
+        # Prevent constant CICIDS training-artifact columns (e.g. Source_Port [49152..49153])
+        # from saturating live Wi-Fi tensors into out-of-distribution white stripes.
+        df_model = df.copy()
+        if not is_unsw and use_meta and "features" in use_meta and "Source_Port" in use_meta["features"]:
+            sp_idx = use_meta["features"].index("Source_Port")
+            sp_span = use_meta["mx"][sp_idx] - use_meta["mn"][sp_idx]
+            if sp_span <= 2.0 and "Source_Port" in df_model.columns:
+                df_model["Source_Port"] = float(use_meta["mn"][sp_idx])
+
         res = run_inference(
-            df,
+            df_model,
             max_windows=5,
             model=use_model,
             meta=use_meta,
@@ -1162,9 +1172,25 @@ class LiveInferenceAdapter:
             threat_map=use_threats
         )
 
-        # Inspect flow telemetry for port and volume context (robust to NaNs / types)
+        # Restore original Source_Port & telemetry in window_flows metadata if available
+        if not is_unsw and "Source_Port" in df.columns:
+            for win_idx, win in enumerate(res.get("windows", [])):
+                for row_idx, fobj in enumerate(win.get("flows", [])):
+                    orig_idx = win_idx * int(use_meta.get("stride", 18)) + row_idx
+                    if 0 <= orig_idx < len(flow_records):
+                        orig_sp = flow_records[orig_idx].get("_src_port", flow_records[orig_idx].get("Source_Port", fobj.get("src_port", 0)))
+                        try:
+                            fobj["src_port"] = int(float(orig_sp))
+                        except Exception:
+                            pass
+
+        # Inspect flow telemetry for port, direction, and volume context (robust to NaNs / types)
         dst_ports = set()
         total_packets = 0
+        max_fwd_bytes = 0.0
+        max_bwd_bytes = 0.0
+        max_act_data_fwd = 0.0
+        max_down_up = 0.0
         for f in flow_records:
             raw_dport = f.get("Destination_Port", f.get("_dst_port", 0))
             try:
@@ -1173,12 +1199,31 @@ class LiveInferenceAdapter:
                 dport = 0
             dst_ports.add(dport)
 
-            raw_pkts = f.get("_packets", 1)
+            raw_pkts = f.get("_packets", f.get("Total_Fwd_Packets", f.get("Total Fwd Packets", 1)))
             try:
                 pkts = int(float(raw_pkts)) if not pd.isna(raw_pkts) else 1
             except Exception:
                 pkts = 1
             total_packets += pkts
+
+            for key, acc_name in [
+                ("Total_Length_of_Fwd_Packets", "fwd"),
+                ("Total_Length_of_Bwd_Packets", "bwd"),
+                ("act_data_pkt_fwd", "act"),
+                ("Down_Up_Ratio", "du"),
+            ]:
+                val = f.get(key, 0.0)
+                try:
+                    fv = float(val) if not pd.isna(val) else 0.0
+                except Exception:
+                    fv = 0.0
+                if acc_name == "fwd": max_fwd_bytes = max(max_fwd_bytes, fv)
+                elif acc_name == "bwd": max_bwd_bytes = max(max_bwd_bytes, fv)
+                elif acc_name == "act": max_act_data_fwd = max(max_act_data_fwd, fv)
+                elif acc_name == "du": max_down_up = max(max_down_up, fv)
+
+        benign_infra_ports = {0, 53, 80, 123, 443, 1900, 5353, 8443}
+        non_web_ports = dst_ports - benign_infra_ports
 
         # Apply false positive filtering to each window
         filtered_windows = []
@@ -1196,13 +1241,49 @@ class LiveInferenceAdapter:
                     is_false_positive = True
                     filter_reason = f"No traffic to target port {req_ports} (observed ports: {sorted(list(dst_ports))[:6]})"
 
-            # Check 2: Volumetric check for DoS / DDoS
-            elif pred in ("DoS Hulk", "DDoS"):
+            # Check 2: Heartbleed asymmetric memory leak check (prevent HTTPS false alarms)
+            if not is_false_positive and pred == "Heartbleed":
+                if max_bwd_bytes < 16384.0 or max_down_up < 5.0:
+                    is_false_positive = True
+                    filter_reason = f"Routine HTTPS traffic lacks Heartbleed memory-leak signature (max_bwd={int(max_bwd_bytes)}B, down/up={round(max_down_up,1)})"
+
+            # Check 3: Web Attacks on encrypted 443-only traffic require higher confidence
+            if not is_false_positive and pred.startswith("Web Attack"):
+                plain_web_ports = {80, 8080, 8000, 3000, 5000}
+                if not dst_ports.intersection(plain_web_ports) and conf < 0.85:
+                    is_false_positive = True
+                    filter_reason = f"Low confidence for encrypted-only HTTPS web attack ({round(conf * 100, 1)}% < 85%)"
+
+            # Check 4: Infiltration minority-class false positive guard
+            # (CICIDS-2017 Infiltration has only 36 training flows and triggers on normal live high-port/HTTPS flows)
+            if not is_false_positive and pred == "Infiltration":
+                has_exfil_volume = (max_fwd_bytes >= 3000.0 and max_act_data_fwd >= 8.0)
+                if not non_web_ports and not has_exfil_volume:
+                    is_false_positive = True
+                    filter_reason = "Routine web/DNS/mDNS traffic without exfiltration payload or suspicious destination port"
+                elif not non_web_ports and conf < 0.85:
+                    is_false_positive = True
+                    filter_reason = f"Insufficient Infiltration confidence on standard web ports ({round(conf * 100, 1)}% < 85%)"
+                elif conf < 0.80:
+                    is_false_positive = True
+                    filter_reason = f"Low Infiltration confidence ({round(conf * 100, 1)}% < 80% threshold)"
+
+            # Check 5: Botnet C2 guard (prevent routine DNS/mDNS/NTP triggering Bot)
+            if not is_false_positive and pred == "Bot":
+                if not dst_ports - {0, 53, 123, 1900, 5353}:
+                    is_false_positive = True
+                    filter_reason = "Routine DNS/NTP/mDNS infrastructure traffic dismissed as non-C2"
+                elif conf < 0.75:
+                    is_false_positive = True
+                    filter_reason = f"Low Bot C2 confidence ({round(conf * 100, 1)}% < 75%)"
+
+            # Check 6: Volumetric check for DoS / DDoS
+            if not is_false_positive and pred in ("DoS Hulk", "DDoS"):
                 if total_packets < 60:
                     is_false_positive = True
                     filter_reason = f"Insufficient packet volume for flood attack ({total_packets} pkts across 35 flows)"
 
-            # Check 3: Confidence gating for out-of-distribution noise
+            # Check 7: General confidence gating for out-of-distribution noise
             if not is_false_positive and pred not in ("BENIGN", "Normal"):
                 if conf < 0.70:
                     is_false_positive = True

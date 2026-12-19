@@ -17,7 +17,10 @@ import numpy as np
 import pandas as pd
 import torch
 from PIL import Image
-from model import MEICViT
+try:
+    from model import MEICViT
+except ImportError:
+    from backend.model import MEICViT
 
 ARTIFACTS_DIR = os.path.join(os.path.dirname(__file__), "artifacts")
 

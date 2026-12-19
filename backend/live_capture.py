@@ -5,6 +5,15 @@ bidirectional flows, computes 35 CICFlowMeter-compatible features, and
 publishes completed flow windows for real-time model inference.
 """
 
+import io
+import os
+import re
+import hmac
+import hashlib
+import socket
+import struct
+import subprocess
+import ctypes
 import time
 import math
 import threading
@@ -12,6 +21,15 @@ import queue
 from datetime import datetime
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Tuple, Any
+
+import numpy as np
+
+try:
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    CRYPTO_AVAILABLE = True
+except Exception:
+    CRYPTO_AVAILABLE = False
 
 # Scapy imports
 try:
@@ -636,15 +654,18 @@ class FlowRecord:
 
         src_ip, src_port, dst_ip, dst_port, proto = self.key
 
+        init_win_fwd_val = float(self.init_win_fwd if self.init_win_fwd else 255) if proto == 6 else -1.0
+        init_win_bwd_val = float(self.init_win_bwd if self.init_win_bwd else -1.0) if proto == 6 else -1.0
+
         feat = {
             # 35 CICIDS-2017 features
             "Packet_Length_Variance": pkt_len_var,
-            "Init_Win_bytes_forward": float(self.init_win_fwd if self.init_win_fwd else 255),
+            "Init_Win_bytes_forward": init_win_fwd_val,
             "Total_Length_of_Bwd_Packets": float(self.bwd_bytes),
             "Total_Length_of_Fwd_Packets": float(self.fwd_bytes),
             "Max_Packet_Length": float(max(all_len)),
             "Fwd_Packet_Length_Max": float(max(fwd_len)),
-            "Init_Win_bytes_backward": float(self.init_win_bwd if self.init_win_bwd else 255),
+            "Init_Win_bytes_backward": init_win_bwd_val,
             "Destination_Port": float(dst_port),
             "Flow_Bytes_s": float(total_bytes / dur_sec),
             "Flow_Duration": float(dur_us),
@@ -660,15 +681,15 @@ class FlowRecord:
             "Source_Port": float(src_port),
             "Bwd_IAT_Mean": float(np.mean(bwd_iats)),
             "Bwd_Packet_Length_Min": float(min(bwd_len)),
-            "min_seg_size_forward": 32.0,
+            "min_seg_size_forward": 20.0 if proto == 6 else 0.0,
             "Fwd_IAT_Min": float(min(fwd_iats)),
             "Bwd_IAT_Std": float(np.std(bwd_iats)) if len(bwd_iats) > 1 else 0.0,
             "Min_Packet_Length": float(min(all_len)),
             "act_data_pkt_fwd": float(self.act_data_pkt_fwd),
             "Fwd_Packet_Length_Min": float(min(fwd_len)),
             "Flow_IAT_Min": float(min(all_iats)),
-            "Active_Mean": float(dur_us * 0.8),
-            "Active_Max": float(dur_us),
+            "Active_Mean": 0.0,
+            "Active_Max": 0.0,
             "Protocol": float(proto),
             "Down_Up_Ratio": float(down_up_ratio),
             "PSH_Flag_Count": float(1 if self.psh_count > 0 else 0),
@@ -1579,21 +1600,31 @@ class LiveCaptureEngine:
             if fwd_key in self.active_flows:
                 flow = self.active_flows[fwd_key]
                 flow.add_packet(pkt, is_fwd=True, timestamp=now)
+                active_key = fwd_key
             elif bwd_key in self.active_flows:
                 flow = self.active_flows[bwd_key]
                 flow.add_packet(pkt, is_fwd=False, timestamp=now)
+                active_key = bwd_key
             else:
-                flow = FlowRecord(fwd_key, pkt, now)
-                flow.add_packet(pkt, is_fwd=True, timestamp=now)
-                self.active_flows[fwd_key] = flow
+                # Orient new flow as client -> server when an inbound server reply arrives first after flow reap
+                looks_like_server_reply = (
+                    (not _is_private_or_local_ip(src_ip) and _is_private_or_local_ip(dst_ip))
+                    or (src_port in (53, 80, 443, 5353, 8080, 8443) and dst_port >= 1024)
+                )
+                if looks_like_server_reply:
+                    active_key = bwd_key
+                    flow = FlowRecord(active_key, pkt, now)
+                    flow.add_packet(pkt, is_fwd=False, timestamp=now)
+                else:
+                    active_key = fwd_key
+                    flow = FlowRecord(active_key, pkt, now)
+                    flow.add_packet(pkt, is_fwd=True, timestamp=now)
+                self.active_flows[active_key] = flow
 
             # Check for FIN/RST, lifetime, or volume threshold
             if flow.is_closed or (now - flow.start_time > 5.0) or ((flow.fwd_packets + flow.bwd_packets) >= 25):
                 self._emit_flow_record(flow)
-                if fwd_key in self.active_flows:
-                    del self.active_flows[fwd_key]
-                elif bwd_key in self.active_flows:
-                    del self.active_flows[bwd_key]
+                self.active_flows.pop(active_key, None)
 
     def _capture_loop(self):
         """
@@ -1853,18 +1884,18 @@ class LiveCaptureEngine:
                     friendly, act_desc = classify_domain_activity(domain, rport, proto_str)
                     flow_dict = sanitize_floats({
                         "Packet_Length_Variance": 120.0,
-                        "Init_Win_bytes_forward": 65535.0,
+                        "Init_Win_bytes_forward": -1.0 if proto_str == "UDP" else 8192.0,
                         "Total_Length_of_Bwd_Packets": 1280.0,
                         "Total_Length_of_Fwd_Packets": 512.0,
-                        "Max_Packet_Length": 1460.0,
-                        "Fwd_Packet_Length_Max": 512.0,
-                        "Init_Win_bytes_backward": 65535.0,
+                        "Max_Packet_Length": 600.0,
+                        "Fwd_Packet_Length_Max": 256.0,
+                        "Init_Win_bytes_backward": -1.0 if proto_str == "UDP" else 255.0,
                         "Destination_Port": float(rport),
                         "Flow_Bytes_s": 1792.0,
                         "Flow_Duration": 100000.0,
                         "Fwd_IAT_Max": 5000.0,
                         "Fwd_Header_Length": 40.0,
-                        "Fwd_Packet_Length_Mean": 256.0,
+                        "Fwd_Packet_Length_Mean": 128.0,
                         "Flow_Packets_s": 20.0,
                         "Bwd_Header_Length": 40.0,
                         "Bwd_Packets_s": 10.0,
@@ -1873,16 +1904,16 @@ class LiveCaptureEngine:
                         "Bwd_IAT_Total": 5000.0,
                         "Source_Port": float(lport),
                         "Bwd_IAT_Mean": 2500.0,
-                        "Bwd_Packet_Length_Min": 64.0,
-                        "min_seg_size_forward": 32.0,
+                        "Bwd_Packet_Length_Min": 0.0,
+                        "min_seg_size_forward": 0.0 if proto_str == "UDP" else 20.0,
                         "Fwd_IAT_Min": 100.0,
                         "Bwd_IAT_Std": 100.0,
-                        "Min_Packet_Length": 64.0,
+                        "Min_Packet_Length": 0.0,
                         "act_data_pkt_fwd": 2.0,
-                        "Fwd_Packet_Length_Min": 64.0,
+                        "Fwd_Packet_Length_Min": 0.0,
                         "Flow_IAT_Min": 100.0,
-                        "Active_Mean": 80000.0,
-                        "Active_Max": 100000.0,
+                        "Active_Mean": 0.0,
+                        "Active_Max": 0.0,
                         "Protocol": float(proto_num),
                         "Down_Up_Ratio": 1.0,
                         "PSH_Flag_Count": 1.0 if proto_str == "TCP" else 0.0,
